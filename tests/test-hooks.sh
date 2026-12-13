@@ -559,9 +559,9 @@ assert_json_expr "router arms plan execution on implement the plan" "$(jq -c . "
 # legacy plan-phase requirement. This exercises prompt routing through the
 # actual stop hook, not only the ledger CLI.
 reply_prompt='{"session_id":"fixture-email-quality","prompt":"Please humanize email reply for our customer."}'
-out="$(ETRNL_EMAIL_TRIAGE=0 run_hook cc-userprompt-router.sh "$reply_prompt")"
+out="$(ETRNL_INJECT_CLAUDE_MD=0 ETRNL_EMAIL_TRIAGE=0 run_hook cc-userprompt-router.sh "$reply_prompt")"
 assert_not_contains "ordinary replies avoid organization-specific routing" "$out" "vivaz-email"
-out="$(ETRNL_EMAIL_TRIAGE=1 run_hook cc-userprompt-router.sh "$reply_prompt")"
+out="$(ETRNL_INJECT_CLAUDE_MD=0 ETRNL_EMAIL_TRIAGE=1 run_hook cc-userprompt-router.sh "$reply_prompt")"
 assert_contains "opted-in reply quality routing" "$out" "vivaz-email drafts check"
 
 for risk in low high; do

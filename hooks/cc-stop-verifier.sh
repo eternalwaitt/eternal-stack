@@ -542,11 +542,15 @@ if [[ "$claims_done" == "true" ]]; then
     cc_json_block "A reviewer subagent's output contract failed validation (agent-output-contract). Re-run the reviewer so it emits a valid ETRNL_CONTRACT: v1 block — status must match findings, and a fenced-critical (security/tenant/money/auth/validation/a11y) bug must show the source->consequence chain — then claim completion."
     exit 0
   fi
+  review_guidance="The active workflow contract requires one independent review after implementation. Use node \"$SCRIPT_DIR/../scripts/companion.mjs\" run scripts/execution-ledger.mjs -- request-review --host claude --checkpoint <path> --session <session>, then node \"$SCRIPT_DIR/../scripts/companion.mjs\" review-and-resume --host claude --ledger <path> from the outer host. If unavailable, preserve the checkpoint and report the blocker."
   ledger_args=(check-stop --session "$(cc_session_id)")
   if cc_plan_execution_requested; then
     ledger_args+=(--require-ledger --require-tasks --require-plan-phases)
   fi
   if ! ledger_status="$(node "$SCRIPT_DIR/../scripts/execution-ledger.mjs" "${ledger_args[@]}" 2>&1)"; then
+    if [[ "$ledger_status" == *"[missing-independent-review]"* ]]; then
+      ledger_status+=". $review_guidance"
+    fi
     cc_json_block "$ledger_status"
     exit 0
   fi
@@ -982,7 +986,7 @@ else:
       exit 0
       ;;
     missing-independent-review)
-      cc_json_block "The active workflow contract requires one independent review after implementation. Use node \"$SCRIPT_DIR/../scripts/companion.mjs\" run scripts/execution-ledger.mjs -- request-review --host claude --checkpoint <path> --session <session>, then node \"$SCRIPT_DIR/../scripts/companion.mjs\" review-and-resume --host claude --ledger <path> from the outer host. If unavailable, preserve the checkpoint and report the blocker."
+      cc_json_block "$review_guidance"
       exit 0
       ;;
     missing-plan-phases)

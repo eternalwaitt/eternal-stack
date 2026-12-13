@@ -445,7 +445,7 @@ function completionErrors(ledger, options = {}) {
     const latestReview = (ledger.workflowReviews ?? []).at(-1);
     const currentHash = worktreeHash(ledger.cwd || process.cwd());
     const completedReviews = [latestReview].filter((review) => review?.status === "verified" && hasReviewArtifact(review, currentHash, reviewBinding(ledger)));
-    if (completedReviews.length === 0 || ["pending", "running", "failed"].includes(ledger.reviewRequest?.status)) errors.push("workflow contract requires a recorded independent review with retained separate reviewer output");
+    if (completedReviews.length === 0 || ["pending", "running", "failed"].includes(ledger.reviewRequest?.status)) errors.push("[missing-independent-review] workflow contract requires a recorded independent review with retained separate reviewer output");
     if ((ledger.workflowBudgetUsage?.reviews ?? (ledger.workflowReviews ?? []).length) > contract.budget.maxReviews) errors.push(`review budget exceeded (${contract.budget.maxReviews})`);
   }
   if (contract && ledger.workflowBudgetUsage) {
