@@ -90,3 +90,15 @@ export function hasPrivateString(value) {
     SENSITIVE_VALUE_PATTERNS.some((pattern) => pattern.test(value))
   );
 }
+
+// Re-project historical receipts as well as new ones. The digest identifies the
+// actual command without copying arguments to checkpoints or reviewer prompts.
+export function publicCheck(row) {
+  if (!row || typeof row !== 'object') return row;
+  const {argv, command, reuseKey, ...rest} = row;
+  if (!Array.isArray(argv)) return rest;
+  const executable = String(argv[0] || '').split(/[\\/]/).pop();
+  const label = /^[a-zA-Z0-9._+-]{1,80}$/.test(executable) && !SECRET_PATTERN.test(executable)
+    ? executable : '[executable]';
+  return {...rest, argv:[label], argumentCount:row.argumentCount ?? Math.max(0,argv.length - 1)};
+}

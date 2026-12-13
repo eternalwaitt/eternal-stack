@@ -19,7 +19,7 @@ async function defaultApi() {
  return {...continuity,...knowledge,recordRetrieval};
 }
 export async function handleHostEvent({host,event,payload},api) {
- if(!hostAdapters[host]?.events.includes(event))throw Error('Unsupported native lifecycle event');
+ if(!hostAdapters[host] || (event!=='PostToolUse' && !hostAdapters[host].events.includes(event)))throw Error('Unsupported native lifecycle event');
  if(!payload||typeof payload!=='object'||Array.isArray(payload))throw Error('Native input must be an object');
  if(payload.hook_event_name!==event)throw Error('Native event envelope does not match registration');
  if(typeof payload.cwd!=='string'||!path.isAbsolute(payload.cwd))throw Error('Native input requires absolute cwd');
@@ -28,12 +28,15 @@ export async function handleHostEvent({host,event,payload},api) {
  // Read-only tool callbacks do no state/lesson I/O. Shell and remote functions
  // are conservative retrieval boundaries, not an invented task-risk classifier.
  if(['PreToolUse','PostToolUse'].includes(event)&&! /^(?:Bash|Edit|Write|exec_command|apply_patch|mcp__|mcp|functions\.)/.test(tool))return {};
+ // Tool completion is already reflected in the ledger. Persist snapshots at
+ // interruption, compaction and turn boundaries instead of every shell call.
+ if(event==='PostToolUse')return {};
  api ||=await defaultApi();
  const args={cwd:payload.cwd,session:payload.session_id};
  if(['SessionStart','UserPromptSubmit'].includes(event)) {
   const request=event==='UserPromptSubmit'?clean(payload.prompt):'';
   const state=await api.readContinuity({...args,request});
-  const lessons=await api.retrieveKnowledge({cwd:args.cwd,projectId:state.projectId||state.project?.projectId||'',query:request,maxChars:500,limit:3});
+  const lessons=state.knowledge ?? await api.retrieveKnowledge({cwd:args.cwd,projectId:state.projectId||state.project?.projectId||'',query:request,maxChars:500,limit:3});
   if(lessons.count)await api.recordRetrieval?.({...args,receipt:lessons.receipt,event,host});
   const checkpoints=state.checkpoints||[];
   const checkpoint=checkpoints.find(row=>row.sameWorktree&&row.sessionId===(state.selectedRecovery?.sessionId||args.session))||checkpoints.find(row=>row.sameWorktree)||checkpoints[0];
@@ -44,7 +47,7 @@ export async function handleHostEvent({host,event,payload},api) {
     verification:rows(checkpoint.verification),failures:rows(checkpoint.failures),budget:checkpoint.budget,budgetUsage:checkpoint.budgetUsage,continuations:checkpoint.continuations,
     omittedRows:['decisions','blockers','remainingWork','verification','failures'].reduce((sum,key)=>sum+Math.max(0,(checkpoint[key]?.length||0)-2),0),
     notice:'Historical checkpoint; never promotes source, checks or review. Fetch full saved context through companion context or context-state list/show before relying on omitted details.'}:null;
-  const brief={session:args.session,recoveryNeeded:state.recoveryNeeded,
+  const brief={session:args.session,warnings:state.warnings,recoveryNeeded:state.recoveryNeeded,
     selectedRecovery:state.selectedRecovery?{runId:state.selectedRecovery.runId,sessionId:state.selectedRecovery.sessionId,requiresExplicitResume:state.selectedRecovery.requiresExplicitResume}:null,
     historicalCheckpoint,
     recoveryCandidates:state.recoveryCandidates?.slice(0,3).map(({runId,sessionId,unresolvedWork})=>({runId,sessionId,tasks:unresolvedWork?.slice(0,2).map(({id,status})=>({id,status}))})),project:state.project,ledgerFound:state.ledgerFound,selection:state.selection,ambiguous:state.ambiguous,

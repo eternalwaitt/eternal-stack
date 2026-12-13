@@ -6,8 +6,8 @@ import path from 'node:path';
 import { applyPlans } from './install-core.mjs';
 export const adapterSchemaVersion = 1;
 export const hostAdapters = {
-  codex: { minimumVersion:'0.159.2', config:'hooks.json', events:['SessionStart','UserPromptSubmit','PreToolUse','PostToolUse','Stop','PreCompact','PostCompact','Interrupt','SessionEnd'] },
-  claude: { minimumVersion:'2.1.296', config:'settings.json', events:['SessionStart','UserPromptSubmit','PreToolUse','PostToolUse','Stop','PreCompact','SessionEnd','StopFailure'] },
+  codex: { minimumVersion:'0.159.2', config:'hooks.json', events:['SessionStart','UserPromptSubmit','PreToolUse','Stop','PreCompact','PostCompact','Interrupt','SessionEnd'] },
+  claude: { minimumVersion:'2.1.296', config:'settings.json', events:['SessionStart','UserPromptSubmit','PreToolUse','Stop','PreCompact','SessionEnd','StopFailure'] },
 };
 const manifestPath = 'etrnl/native-adapters.json';
 const quote = value => `'${value.replaceAll("'", "'\\''")}'`;
@@ -35,14 +35,18 @@ export function validateHostVersion(host,version) {
   const parts=version.split('.').map(Number), floor=spec.minimumVersion.split('.').map(Number);
   for(let i=0;i<3;i++){if(parts[i]>floor[i])return;if(parts[i]<floor[i])throw Error(`${host} ${version} is below supported ${spec.minimumVersion}`);}
 }
-export function adapterGroups(host,home) {
+export function adapterGroups(host,home,legacy = false) {
   const spec=hostAdapters[host];
-  return Object.fromEntries(spec.events.map(event=>[event,{...(event==='PreToolUse'||event==='PostToolUse'?{matcher:'.*'}:{}),hooks:[{type:'command',command:`node ${quote(path.join(home,'scripts/companion.mjs'))} run scripts/host-lifecycle.mjs -- --host ${host} --event ${event}`,timeout:(event==='SessionEnd'||event==='Interrupt'?1:10)}]}]));
+  return Object.fromEntries((legacy ? [...spec.events,"PostToolUse"] : spec.events).map(event=>[event,{...(event==='PreToolUse'||event==='PostToolUse'?{matcher:'.*'}:{}),hooks:[{type:'command',command:`node ${quote(path.join(home,'scripts/companion.mjs'))} run scripts/host-lifecycle.mjs -- --host ${host} --event ${event}`,timeout:(event==='SessionEnd'||event==='Interrupt'?1:10)}]}]));
+}
+// Accept only the exact current or previously shipped registration for migration.
+function ownedGroups(groups,host,home) {
+  return same(groups,adapterGroups(host,home)) || same(groups,adapterGroups(host,home,true));
 }
 function plan({host,home,version,profile,remove=false,preflight=false}) {
   home=path.resolve(home); const spec=hostAdapters[host];if(!spec)throw Error(`Unsupported host: ${host}`);
   const before=bytes(home,spec.config), priorBytes=bytes(home,manifestPath), prior=priorBytes?JSON.parse(priorBytes):null;
-  if(prior && (prior.schemaVersion!==adapterSchemaVersion||prior.host!==host||prior.config!==spec.config||!same(prior.groups,adapterGroups(host,home))))throw Error('Unsupported native adapter ownership record');
+  if(prior && (prior.schemaVersion!==adapterSchemaVersion||prior.host!==host||prior.config!==spec.config||!ownedGroups(prior.groups,host,home)))throw Error('Unsupported native adapter ownership record');
   const settings=object(before,spec.config);const original=JSON.parse(JSON.stringify(settings));
   if(prior) {
     for(const [event,group] of Object.entries(prior.groups)) {
@@ -89,8 +93,8 @@ export function nativeAdapterStatus({host,home}) {
   try {
     const record=JSON.parse(bytes(home,manifestPath)?.toString()||'null');
     if(!record)return {host,available:!!bytes(home,'scripts/host-lifecycle.mjs'),registered:false,runtimeVerified:false};
-    const settings=object(bytes(home,spec.config),spec.config), expected=adapterGroups(host,path.resolve(home));
-    const registered=record.schemaVersion===1&&record.host===host&&same(record.groups,expected)&&Object.entries(expected).every(([event,group])=>(settings.hooks?.[event]||[]).filter(g=>same(g,group)).length===1)&&!!bytes(home,'scripts/host-lifecycle.mjs')&&!!bytes(home,'scripts/companion.mjs');
+    const settings=object(bytes(home,spec.config),spec.config);
+    const registered=record.schemaVersion===1&&record.host===host&&ownedGroups(record.groups,host,path.resolve(home))&&Object.entries(record.groups).every(([event,group])=>(settings.hooks?.[event]||[]).filter(g=>same(g,group)).length===1)&&!!bytes(home,'scripts/host-lifecycle.mjs')&&!!bytes(home,'scripts/companion.mjs');
     return {host,available:true,registered,declaredVersion:record.declaredVersion,minimumVersion:spec.minimumVersion,runtimeVerified:false,...(!registered?{error:'Owned registration or installed paths do not match'}:{})};
   }catch(e){return {host,registered:false,runtimeVerified:false,error:e.message};}
 }
@@ -112,7 +116,7 @@ export function rollbackNativeAdapters(targets,backup,{dryRun=false}={}) {
     const prior=JSON.parse(fs.readFileSync(snapshot,'utf8'));
     const removed=plan({...target,remove:true});
     if(!prior)return removed;
-    if(prior.schemaVersion!==1||prior.host!==target.host||!same(prior.groups,adapterGroups(target.host,path.resolve(target.home))))throw Error('Invalid native rollback ownership record');
+    if(prior.schemaVersion!==1||prior.host!==target.host||!ownedGroups(prior.groups,target.host,path.resolve(target.home)))throw Error('Invalid native rollback ownership record');
     const spec=hostAdapters[target.host],configChange=removed.changes.find(c=>c.path===spec.config);
     const before=bytes(removed.home,spec.config),settings=object(configChange?configChange.after:before,spec.config);settings.hooks||={};
     for(const [event,group] of Object.entries(prior.groups))settings.hooks[event]=[...(settings.hooks[event]||[]),group];

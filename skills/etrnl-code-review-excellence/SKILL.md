@@ -11,10 +11,10 @@ Single entry point for code-excellence review and Brooks-style structural audit.
 
 1. Classify the request against `references/routing.md`.
 2. Load the minimum reference set - one or two modules by default, at most three unless the user asks for a full excellence pass or a deep-audit envelope run.
-3. State the loaded modules in the first reply (`Loaded: audit-checks, brooks-architecture`).
+3. Lead with findings. Mention module coverage when it helps explain the limits of the review.
 4. For `code-excellence` deep-audit category runs, load `references/audit-checks.md`, use the shared envelope from `etrnl-deep-audit`, and refuse completion until `node {{ETRNL_COMPANION}} run scripts/deep-audit-artifact-check.mjs -- validate --artifact <artifact>` passes or a concrete blocker is recorded.
 5. For whole-repo health with no-skips inventory, route to `etrnl-audit-code` instead of this skill.
-6. For PR-level line review without structural scope, use `etrnl-dev-pr` and execution reviewers (`etrnl-spec-reviewer`, `etrnl-quality-reviewer`) instead of this skill.
+6. Review narrow diffs directly. Use `etrnl-dev-pr` for PR workflow help when requested.
 7. Use the inlined Brooks architecture modules for structural review. Pull `code-simplifier` or `finding-duplicate-functions` only when the task needs those distinct passes.
 
 ## Module Files

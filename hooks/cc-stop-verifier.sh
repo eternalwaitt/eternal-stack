@@ -207,12 +207,14 @@ cc_stale_verification_detail() {
 if violation="$(cc_evidence_discipline_violation "$message")"; then
   cc_state_append_value evidenceDisciplineViolations "$violation"
   python3 "$SCRIPT_DIR/cc-hindsight-lesson.py" >/dev/null 2>&1 &
-  if [[ "$claims_done" == "true" ]]; then
-    cc_json_block "$violation"
-  else
+  if [[ "$claims_done" != "true" ]]; then
     cc_json_allow_context "Stop" "$violation"
+    exit 0
+  elif [[ "$violation" != Evidence-before-agreement* ]]; then
+    cc_json_block "$violation"
+    exit 0
   fi
-  exit 0
+  # Wording alone never bypasses or blocks actual completion checks.
 fi
 
 NORM_JQ='
@@ -257,6 +259,7 @@ cc_skill_request_waived() {
 }
 
 cc_email_triage_requested() {
+  [[ "${ETRNL_EMAIL_TRIAGE:-0}" == 1 ]] || return 1
   jq -e "$NORM_JQ"'
     ([.requestedSkills[]?.value // empty | norm] | any(. == "email-triage"))
       or ((.lastPrompt // "" | ascii_downcase) | test("/email-triage|email[- ]triage"))
@@ -966,6 +969,10 @@ else:
     exit 0
   fi
   case "$execute_gate_status" in
+    missing-workflow-contract)
+      cc_json_block "Execute has no workflow contract. Resolve the actual scope and risk with companion select, then attach the contract to the owned run. Do not dispatch agents to replace missing context."
+      exit 0
+      ;;
     invalid-workflow-contract)
       cc_json_block "The active workflow contract is invalid or unsupported. Re-resolve it from explicit intent, scope, and risk before claiming completion."
       exit 0
@@ -975,7 +982,7 @@ else:
       exit 0
       ;;
     missing-independent-review)
-      cc_json_block "The active workflow contract requires one independent review after implementation. Record it with execution-ledger.mjs record-workflow-review --reviewer <reviewer> after the review."
+      cc_json_block "The active workflow contract requires one independent review after implementation. Use execution-ledger.mjs request-review --checkpoint <path> --session <session>, then companion.mjs review-and-resume --host <host> --ledger <path> from the outer host. If unavailable, preserve the checkpoint and report the blocker."
       exit 0
       ;;
     missing-plan-phases)
@@ -987,11 +994,11 @@ else:
       exit 0
       ;;
     missing-agent)
-      cc_json_block "etrnl-dev-execute touched multiple source files without write-mode implementation subagent evidence. Dispatch etrnl-executor/Task workers with structured packets for parallel-safe work, or state the exact sequential-degraded blocker before claiming completion."
+      cc_json_block "etrnl-dev-execute in legacy mode touched source without write-mode implementation subagent evidence. Dispatch etrnl-executor/Task workers with structured packets for parallel-safe work, or state the exact sequential-degraded blocker before claiming completion."
       exit 0
       ;;
     missing-reviewers)
-      cc_json_block "etrnl-dev-execute multi-file source completion needs reviewer subagent evidence. Run etrnl-spec-reviewer and etrnl-quality-reviewer after implementation, then include the review evidence before claiming completion."
+      cc_json_block "etrnl-dev-execute legacy source completion needs reviewer subagent evidence. Run etrnl-spec-reviewer and etrnl-quality-reviewer after implementation, then include the review evidence before claiming completion."
       exit 0
       ;;
     missing-tdd-evidence)

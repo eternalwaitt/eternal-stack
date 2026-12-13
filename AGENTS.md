@@ -13,7 +13,7 @@ This repository maintains Eternal Stack for Claude Code and Codex. The Core rele
 - Preserve factual attribution for inherited or adapted material in `CREDITS.md` and source notices. Eternal owns the integrated product surface and maintenance; do not imply original authorship or invent provenance or license conclusions.
 - Keep startup guidance short. Shared baseline belongs in `AGENTS.md`; `CLAUDE.md` and `templates/CLAUDE.md` import it rather than duplicate it. Put operational details in focused docs or capability references.
 - Publish a versioned GitHub Release for every meaningful change shipped to `main`; follow `docs/RELEASING.md`. Keep `VERSION` unchanged until release preparation. Update `CHANGELOG.md` under `Unreleased`, relevant docs, and credits when install surfaces or capability ownership changes.
-- Run relevant targeted tests while editing. Before claiming overall health, run `tests/test-hooks.sh` and `scripts/doctor.sh`; distinguish source tests from live-host behavior.
+- Run relevant targeted tests while editing. For source health, run full `scripts/doctor.sh` and confirm its `test-hooks.sh pass` receipt; distinguish source tests from live-host behavior.
 
 Read [PROJECT_STATE.md](PROJECT_STATE.md) when starting relevant work. During authorized implementation, keep affected authored status and pending work current before final verification; follow [project-state maintenance](docs/project-state.md) and the canonical contract for acknowledgement requirements. Do not invent lessons or mutate state for a read-only question.
 
@@ -39,8 +39,7 @@ Read [PROJECT_STATE.md](PROJECT_STATE.md) when starting relevant work. During au
 Inspect relevant test scripts and keep checks targeted while changes are in progress. Before a final source-health claim, run:
 
 ```bash
-tests/test-hooks.sh
 scripts/doctor.sh
 ```
 
-These repository gates do not establish task-quality improvement or equal runtime enforcement in Claude Code and Codex. Record host-specific evidence and its limits.
+Full Doctor already runs `tests/test-hooks.sh`. Use the standalone command for focused work or when that receipt is missing. These repository gates do not establish task-quality improvement or equal runtime enforcement in Claude Code and Codex. Record host-specific evidence and its limits.

@@ -245,7 +245,7 @@ test("lane dispatch resolves an explicit model and reasoning effort for every la
     const dispatch = categoryLaneDispatch(category.categoryId);
     assert.equal(dispatch.length, category.lanes.length);
     for (const row of dispatch) {
-      assert.ok(CODEX_MODELS.has(row.model), `${category.categoryId}/${row.laneId} resolved unknown model ${row.model}`);
+      assert.ok(row.model === undefined || CODEX_MODELS.has(row.model), `${category.categoryId}/${row.laneId} resolved unknown model ${row.model}`);
       assert.ok(REASONING_EFFORTS.has(row.reasoningEffort), `${category.categoryId}/${row.laneId} resolved unknown effort`);
     }
   }
@@ -292,7 +292,7 @@ test("lane dispatch rejects a lane that omits a modelTier or escalates without a
   );
   assert.deepEqual(
     resolveLaneDispatch({ laneId: "future-lane", modelTier: "top", modelTierJustification: "Tier 3 schema cutover lane." }),
-    { laneId: "future-lane", modelTier: "top", model: "gpt-5.6-terra", reasoningEffort: "high" },
+    { laneId: "future-lane", modelTier: "top", reasoningEffort: "high" },
   );
 });
 

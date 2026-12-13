@@ -5,7 +5,7 @@ disable-model-invocation: true
 ---
 # Ship
 
-Use this workflow for release readiness and rollout. The router's `ship` contract is program mode: preserve its task, phase, verification, review, and budget requirements in the active ledger. Shipping remains subject to the user's existing authorization and the target project’s actual release policy.
+For a readiness question alone, use this checklist with the read-only review contract. Do not initialize a release run, change files or promote. Use the following execution workflow for an authorized rollout. The router's `ship` contract is program mode: preserve its task, phase, verification, review, and budget requirements in the active ledger. Shipping remains subject to the user's existing authorization and the target project’s actual release policy.
 
 ## Prepare
 

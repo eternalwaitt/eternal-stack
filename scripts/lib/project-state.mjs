@@ -84,8 +84,9 @@ export function syncProjectState(ledger, { explicit = '', bootstrap = false } = 
     return location;
   });
 }
-export function stateAckErrors(ledger, source = worktreeHash(ledger.cwd)) {
+export function stateAckErrors(ledger, source) {
   if (!requiresProjectState(ledger.workflowContract)) return [];
+  source ??= worktreeHash(ledger.cwd);
   try {
     const location = resolveProjectState(ledger);
     if (!location) return ['project state is not bound'];

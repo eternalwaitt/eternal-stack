@@ -8,7 +8,7 @@
       "requiredByMode": { "direct": null, "structured": "etrnl-dev-debug", "program": "etrnl-dev-execute" }
     },
     "explain": { "requiredByMode": { "readOnly": null } },
-    "review": { "requiredByMode": { "readOnly": "etrnl-code-review-excellence" } },
+    "review": { "requiredByScope": { "broad": "etrnl-code-review-excellence" } },
     "ship": { "requiredByMode": { "program": "etrnl-ops-ship" } }
   },
   "catalogRoot": "skills"

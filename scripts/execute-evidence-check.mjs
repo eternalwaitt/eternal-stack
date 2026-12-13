@@ -211,6 +211,8 @@ function executeGateStatus(state) {
     }
     return "";
   }
+  if (installProofNeeded && !installProofSatisfied(state, executeAt)) return "missing-install-proof";
+  if (process.env.ETRNL_LEGACY_EXECUTE !== "1") return "missing-workflow-contract";
   const implementations = implementationAgentsAfter(state, executeAt);
   if (implementations.length === 0) return "missing-agent";
   const specReviews = reviewerAgentsAfter(state, executeAt, "etrnl-spec-reviewer");

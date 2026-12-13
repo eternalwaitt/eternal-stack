@@ -2447,10 +2447,10 @@ assert_json_expr "agent packet template includes reviewer contract" "$agent_temp
 assert_json_expr "agent packet template includes critical stop fields" "$agent_template" '(.packet.criticalPath | length) > 0 and (.packet.stopCondition | length) > 0'
 assert_json_expr "write packet template defaults modelTier to standard" "$agent_template" '.packet.modelTier == "standard"'
 assert_json_expr "read-only packet template defaults modelTier to fast" "$read_only_template" '.packet.modelTier == "fast"'
-assert_json_expr "write packet template defaults codexModel to terra" "$agent_template" '.packet.codexModel == "gpt-5.6-terra" and .packet.codexReasoningEffort == "medium"'
-assert_json_expr "read-only packet template defaults codexModel to luna" "$read_only_template" '.packet.codexModel == "gpt-5.6-luna" and .packet.codexReasoningEffort == "low"'
+assert_json_expr "write packet template defaults codexModel to inherit" "$agent_template" '.packet.codexModel == "inherit" and .packet.codexReasoningEffort == "medium"'
+assert_json_expr "read-only packet template defaults codexModel to inherit" "$read_only_template" '.packet.codexModel == "inherit" and .packet.codexReasoningEffort == "low"'
 mini_template="$(node "$ROOT/scripts/agent-task-packet-check.mjs" --template mini)"
-assert_json_expr "mini packet template includes reduced write fields" "$mini_template" '.packet.taskId != null and (.packet.writeScope | length) > 0 and (.packet.verificationCommand | length) > 0 and .packet.codexModel == "gpt-5.6-terra"'
+assert_json_expr "mini packet template includes reduced write fields" "$mini_template" '.packet.taskId != null and (.packet.writeScope | length) > 0 and (.packet.verificationCommand | length) > 0 and .packet.codexModel == "inherit"'
 assert_command "codex model routing tier defaults" node --input-type=module <<'JS'
 import { resolveCodexModel } from "./scripts/lib/codex-model-routing.mjs";
 const expect = (actual, expected, label) => {
@@ -2458,12 +2458,12 @@ const expect = (actual, expected, label) => {
     throw new Error(`${label}: expected ${JSON.stringify(expected)} got ${JSON.stringify(actual)}`);
   }
 };
-expect(resolveCodexModel({ modelTier: "fast" }), { model: "gpt-5.6-luna", reasoningEffort: "low" }, "fast tier");
-expect(resolveCodexModel({ modelTier: "standard" }), { model: "gpt-5.6-terra", reasoningEffort: "medium" }, "standard tier");
-expect(resolveCodexModel({ modelTier: "top" }), { model: "gpt-5.6-terra", reasoningEffort: "high" }, "top tier");
+expect(resolveCodexModel({ modelTier: "fast" }), { model: "inherit", reasoningEffort: "low" }, "fast tier");
+expect(resolveCodexModel({ modelTier: "standard" }), { model: "inherit", reasoningEffort: "medium" }, "standard tier");
+expect(resolveCodexModel({ modelTier: "top" }), { model: "inherit", reasoningEffort: "high" }, "top tier");
 JS
-if codex_env_out="$(ETRNL_CODEX_MODEL_STANDARD="gpt-5.6-luna" node --input-type=module -e 'import { resolveCodexModel } from "./scripts/lib/codex-model-routing.mjs"; console.log(JSON.stringify(resolveCodexModel({ modelTier: "standard" })));')"; then
-  assert_json_expr "codex model routing env override" "$codex_env_out" '.model == "gpt-5.6-luna" and .reasoningEffort == "medium"'
+if codex_env_out="$(ETRNL_CODEX_AVAILABLE_MODELS="fixture-model" ETRNL_CODEX_MODEL_STANDARD="fixture-model" node --input-type=module -e 'import { resolveCodexModel } from "./scripts/lib/codex-model-routing.mjs"; console.log(JSON.stringify(resolveCodexModel({ modelTier: "standard" })));')"; then
+  assert_json_expr "codex model routing env override" "$codex_env_out" '.model == "fixture-model" and .reasoningEffort == "medium"'
 else
   not_ok "codex model routing env override failed: $codex_env_out"
 fi
@@ -2497,7 +2497,7 @@ deep_packet="$(
         forbiddenPaths: ["docs/owned-by-other.md"],
         verificationCommand: "tests/test-workflow-tools.sh",
         modelTier: "standard",
-        codexModel: "gpt-5.6-terra",
+        codexModel: "inherit",
         codexReasoningEffort: "medium",
         timeoutSec: 1800,
         retryPolicy: "stop on blocker",
@@ -2525,27 +2525,27 @@ deep_packet="$(
   '
 )"
 assert_command "agent packet accepts deep-stack execution contract" node "$ROOT/scripts/agent-task-packet-check.mjs" <<<"$deep_packet"
-bad_deep_packet="$(jq -cn '{packet:{mode:"write",goal:"Implement deep stack",contextSummary:"ctx",cwd:"/repo",scope:"scope",readSet:["README.md"],expectedOutput:"done",noRevert:true,taskId:"T1",lineageId:"wave-1.T1",writeScope:["scripts/deep-stack-check.mjs"],forbiddenPaths:["docs/owned-by-other.md"],verificationCommand:"tests/test-workflow-tools.sh",modelTier:"standard",codexModel:"gpt-5.6-terra",codexReasoningEffort:"medium",timeoutSec:1800,retryPolicy:"stop on blocker",webSearchGuidance:"none",deepStackExecution:true,specReviewRequired:true,qualityReviewRequired:true,reviewers:["etrnl-spec-reviewer","etrnl-quality-reviewer"],integrationOwner:"parent",expectedDiffShape:"bounded patch"}}')"
+bad_deep_packet="$(jq -cn '{packet:{mode:"write",goal:"Implement deep stack",contextSummary:"ctx",cwd:"/repo",scope:"scope",readSet:["README.md"],expectedOutput:"done",noRevert:true,taskId:"T1",lineageId:"wave-1.T1",writeScope:["scripts/deep-stack-check.mjs"],forbiddenPaths:["docs/owned-by-other.md"],verificationCommand:"tests/test-workflow-tools.sh",modelTier:"standard",codexModel:"inherit",codexReasoningEffort:"medium",timeoutSec:1800,retryPolicy:"stop on blocker",webSearchGuidance:"none",deepStackExecution:true,specReviewRequired:true,qualityReviewRequired:true,reviewers:["etrnl-spec-reviewer","etrnl-quality-reviewer"],integrationOwner:"parent",expectedDiffShape:"bounded patch"}}')"
 if bad_deep_packet_out="$(node "$ROOT/scripts/agent-task-packet-check.mjs" <<<"$bad_deep_packet" 2>&1)"; then
   not_ok "agent packet rejects missing deep-stack contract"
 else
   assert_contains "agent packet rejects missing deep-stack contract" "$bad_deep_packet_out" "deepStackArtifacts"
 fi
-bad_deep_packet_reviewers="$(jq -cn '{packet:{mode:"write",goal:"Implement deep stack",contextSummary:"ctx",cwd:"/repo",scope:"scope",readSet:["README.md"],expectedOutput:"done",noRevert:true,taskId:"T1",lineageId:"wave-1.T1",writeScope:["scripts/deep-stack-check.mjs"],forbiddenPaths:["docs/owned-by-other.md"],verificationCommand:"tests/test-workflow-tools.sh",modelTier:"standard",codexModel:"gpt-5.6-terra",codexReasoningEffort:"medium",timeoutSec:1800,retryPolicy:"stop on blocker",webSearchGuidance:"none",deepStackExecution:true,deepStackArtifacts:"tests/fixtures/deep-stack/deep-stack.valid.json",riskTier:{tier:2,reason:"multi-file after review",verificationGate:"tests/test-workflow-tools.sh"},completionEvidence:"completion audit row",tddRequired:true,tddEvidence:"red/green evidence",reuseArtifact:"reuse binding row",simplifierEvidence:"code-simplifier evidence",specReviewRequired:true,qualityReviewRequired:true,simplifierReviewRequired:true,reviewers:["etrnl-spec-reviewer"],integrationOwner:"parent",expectedDiffShape:"bounded patch"}}')"
+bad_deep_packet_reviewers="$(jq -cn '{packet:{mode:"write",goal:"Implement deep stack",contextSummary:"ctx",cwd:"/repo",scope:"scope",readSet:["README.md"],expectedOutput:"done",noRevert:true,taskId:"T1",lineageId:"wave-1.T1",writeScope:["scripts/deep-stack-check.mjs"],forbiddenPaths:["docs/owned-by-other.md"],verificationCommand:"tests/test-workflow-tools.sh",modelTier:"standard",codexModel:"inherit",codexReasoningEffort:"medium",timeoutSec:1800,retryPolicy:"stop on blocker",webSearchGuidance:"none",deepStackExecution:true,deepStackArtifacts:"tests/fixtures/deep-stack/deep-stack.valid.json",riskTier:{tier:2,reason:"multi-file after review",verificationGate:"tests/test-workflow-tools.sh"},completionEvidence:"completion audit row",tddRequired:true,tddEvidence:"red/green evidence",reuseArtifact:"reuse binding row",simplifierEvidence:"code-simplifier evidence",specReviewRequired:true,qualityReviewRequired:true,simplifierReviewRequired:true,reviewers:["etrnl-spec-reviewer"],integrationOwner:"parent",expectedDiffShape:"bounded patch"}}')"
 if bad_deep_packet_reviewers_out="$(node "$ROOT/scripts/agent-task-packet-check.mjs" <<<"$bad_deep_packet_reviewers" 2>&1)"; then
   not_ok "agent packet rejects missing deep-stack reviewer"
 else
   assert_contains "agent packet rejects missing deep-stack reviewer" "$bad_deep_packet_reviewers_out" "etrnl-quality-reviewer"
 fi
-deep_packet_no_tdd="$(jq -cn '{packet:{mode:"write",goal:"Install-only deep stack",contextSummary:"ctx",cwd:"/repo",scope:"scope",readSet:["README.md"],expectedOutput:"done",noRevert:true,taskId:"T3",lineageId:"wave-1.T3",writeScope:["docs/runbook.md"],forbiddenPaths:["docs/owned-by-other.md"],verificationCommand:"tests/test-workflow-tools.sh",modelTier:"standard",codexModel:"gpt-5.6-terra",codexReasoningEffort:"medium",timeoutSec:1800,retryPolicy:"stop on blocker",webSearchGuidance:"none",deepStackExecution:true,deepStackArtifacts:"tests/fixtures/deep-stack/deep-stack.valid.json",riskTier:{tier:2,reason:"docs-only after review",verificationGate:"tests/test-workflow-tools.sh"},completionEvidence:"completion audit row",tddRequired:false,reuseArtifact:"reuse binding row",simplifierEvidence:"code-simplifier evidence",specReviewRequired:true,qualityReviewRequired:true,simplifierReviewRequired:true,reviewers:["etrnl-spec-reviewer","etrnl-quality-reviewer"],integrationOwner:"parent",expectedDiffShape:"bounded patch"}}')"
+deep_packet_no_tdd="$(jq -cn '{packet:{mode:"write",goal:"Install-only deep stack",contextSummary:"ctx",cwd:"/repo",scope:"scope",readSet:["README.md"],expectedOutput:"done",noRevert:true,taskId:"T3",lineageId:"wave-1.T3",writeScope:["docs/runbook.md"],forbiddenPaths:["docs/owned-by-other.md"],verificationCommand:"tests/test-workflow-tools.sh",modelTier:"standard",codexModel:"inherit",codexReasoningEffort:"medium",timeoutSec:1800,retryPolicy:"stop on blocker",webSearchGuidance:"none",deepStackExecution:true,deepStackArtifacts:"tests/fixtures/deep-stack/deep-stack.valid.json",riskTier:{tier:2,reason:"docs-only after review",verificationGate:"tests/test-workflow-tools.sh"},completionEvidence:"completion audit row",tddRequired:false,reuseArtifact:"reuse binding row",simplifierEvidence:"code-simplifier evidence",specReviewRequired:true,qualityReviewRequired:true,simplifierReviewRequired:true,reviewers:["etrnl-spec-reviewer","etrnl-quality-reviewer"],integrationOwner:"parent",expectedDiffShape:"bounded patch"}}')"
 assert_command "agent packet accepts deep-stack without TDD when tddRequired is false" node "$ROOT/scripts/agent-task-packet-check.mjs" <<<"$deep_packet_no_tdd"
-new_surface_packet="$(jq -cn '{packet:{mode:"write",goal:"Add helper",contextSummary:"ctx",cwd:"/repo",scope:"scope",readSet:["README.md"],expectedOutput:"done",noRevert:true,taskId:"T2",lineageId:"wave-1.T2",writeScope:["scripts/new-helper.mjs"],forbiddenPaths:["docs/owned-by-other.md"],verificationCommand:"node --check scripts/new-helper.mjs",modelTier:"standard",codexModel:"gpt-5.6-terra",codexReasoningEffort:"medium",timeoutSec:1800,retryPolicy:"stop on blocker",webSearchGuidance:"none",createsNewSurface:true}}')"
+new_surface_packet="$(jq -cn '{packet:{mode:"write",goal:"Add helper",contextSummary:"ctx",cwd:"/repo",scope:"scope",readSet:["README.md"],expectedOutput:"done",noRevert:true,taskId:"T2",lineageId:"wave-1.T2",writeScope:["scripts/new-helper.mjs"],forbiddenPaths:["docs/owned-by-other.md"],verificationCommand:"node --check scripts/new-helper.mjs",modelTier:"standard",codexModel:"inherit",codexReasoningEffort:"medium",timeoutSec:1800,retryPolicy:"stop on blocker",webSearchGuidance:"none",createsNewSurface:true}}')"
 if new_surface_packet_out="$(node "$ROOT/scripts/agent-task-packet-check.mjs" <<<"$new_surface_packet" 2>&1)"; then
   not_ok "agent packet rejects new surface without reuse binding"
 else
   assert_contains "agent packet rejects new surface without reuse binding" "$new_surface_packet_out" "reuseArtifact"
 fi
-bad_deep_packet_no_scope="$(jq -cn '{packet:{mode:"write",goal:"Implement deep stack",contextSummary:"ctx",cwd:"/repo",scope:"scope",readSet:["README.md"],expectedOutput:"done",noRevert:true,taskId:"T1",lineageId:"wave-1.T1",verificationCommand:"tests/test-workflow-tools.sh",modelTier:"standard",codexModel:"gpt-5.6-terra",codexReasoningEffort:"medium",timeoutSec:1800,retryPolicy:"stop on blocker",webSearchGuidance:"none",deepStackExecution:true,specReviewRequired:true,qualityReviewRequired:true,reviewers:["etrnl-spec-reviewer","etrnl-quality-reviewer"],integrationOwner:"parent",expectedDiffShape:"bounded patch"}}')"
+bad_deep_packet_no_scope="$(jq -cn '{packet:{mode:"write",goal:"Implement deep stack",contextSummary:"ctx",cwd:"/repo",scope:"scope",readSet:["README.md"],expectedOutput:"done",noRevert:true,taskId:"T1",lineageId:"wave-1.T1",verificationCommand:"tests/test-workflow-tools.sh",modelTier:"standard",codexModel:"inherit",codexReasoningEffort:"medium",timeoutSec:1800,retryPolicy:"stop on blocker",webSearchGuidance:"none",deepStackExecution:true,specReviewRequired:true,qualityReviewRequired:true,reviewers:["etrnl-spec-reviewer","etrnl-quality-reviewer"],integrationOwner:"parent",expectedDiffShape:"bounded patch"}}')"
 if bad_deep_packet_no_scope_out="$(node "$ROOT/scripts/agent-task-packet-check.mjs" <<<"$bad_deep_packet_no_scope" 2>&1)"; then
   not_ok "agent packet rejects deep-stack contract without write scope"
 else
@@ -2553,22 +2553,22 @@ else
 fi
 packet_hash_64="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 execute_missing_tdd_state="$(jq -cn --arg hash "$packet_hash_64" '{requestedSkills:[{value:"etrnl-dev-execute",at:"2026-01-01T00:00:00Z"}],edits:{"src/app.ts":"2026-01-01T00:00:01Z"},agentCalls:[{value:("subagent=etrnl-executor mode=write taskid=t1 lineageid=wave-1.t1 packethash=" + $hash),at:"2026-01-01T00:00:02Z"}],reviewerAgentCalls:[{value:("subagent=etrnl-spec-reviewer taskid=t1 lineageid=wave-1.t1 packethash=" + $hash),at:"2026-01-01T00:00:03Z"},{value:("subagent=etrnl-quality-reviewer taskid=t1 lineageid=wave-1.t1 packethash=" + $hash),at:"2026-01-01T00:00:04Z"}]}')"
-execute_missing_tdd_status="$(node "$ROOT/scripts/execute-evidence-check.mjs" <<<"$execute_missing_tdd_state")"
+execute_missing_tdd_status="$(ETRNL_LEGACY_EXECUTE=1 node "$ROOT/scripts/execute-evidence-check.mjs" <<<"$execute_missing_tdd_state")"
 if [[ "$execute_missing_tdd_status" == "missing-tdd-evidence" ]]; then ok "execute evidence checker blocks missing TDD"; else not_ok "execute evidence checker blocks missing TDD: $execute_missing_tdd_status"; fi
 execute_missing_type_state="$(jq -cn --arg hash "$packet_hash_64" '{requestedSkills:[{value:"etrnl-dev-execute",at:"2026-01-01T00:00:00Z"}],edits:{"src/api/types.ts":"2026-01-01T00:00:01Z"},agentCalls:[{value:("subagent=etrnl-executor mode=write taskid=t1 lineageid=wave-1.t1 packethash=" + $hash),at:"2026-01-01T00:00:02Z"}],reviewerAgentCalls:[{value:("subagent=etrnl-spec-reviewer taskid=t1 lineageid=wave-1.t1 packethash=" + $hash),at:"2026-01-01T00:00:03Z"},{value:("subagent=etrnl-quality-reviewer taskid=t1 lineageid=wave-1.t1 packethash=" + $hash),at:"2026-01-01T00:00:04Z"}],tddEvidenceRuns:[{value:"red_green_verified",at:"2026-01-01T00:00:05Z"}]}')"
-execute_missing_type_status="$(node "$ROOT/scripts/execute-evidence-check.mjs" <<<"$execute_missing_type_state")"
+execute_missing_type_status="$(ETRNL_LEGACY_EXECUTE=1 node "$ROOT/scripts/execute-evidence-check.mjs" <<<"$execute_missing_type_state")"
 if [[ "$execute_missing_type_status" == "missing-type-review" ]]; then ok "execute evidence checker blocks missing TypeScript review"; else not_ok "execute evidence checker blocks missing TypeScript review: $execute_missing_type_status"; fi
 execute_missing_install_state="$(jq -cn --arg hash "$packet_hash_64" '{requestedSkills:[{value:"etrnl-dev-execute",at:"2026-01-01T00:00:00Z"}],edits:{"hooks/cc-stop-verifier.sh":"2026-01-01T00:00:01Z"},agentCalls:[{value:("subagent=etrnl-executor mode=write taskid=t1 lineageid=wave-1.t1 packethash=" + $hash),at:"2026-01-01T00:00:02Z"}],reviewerAgentCalls:[{value:("subagent=etrnl-spec-reviewer taskid=t1 lineageid=wave-1.t1 packethash=" + $hash),at:"2026-01-01T00:00:03Z"},{value:("subagent=etrnl-quality-reviewer taskid=t1 lineageid=wave-1.t1 packethash=" + $hash),at:"2026-01-01T00:00:04Z"}],tddEvidenceRuns:[{value:"red_green_verified",at:"2026-01-01T00:00:05Z"}]}')"
-execute_missing_install_status="$(node "$ROOT/scripts/execute-evidence-check.mjs" <<<"$execute_missing_install_state")"
+execute_missing_install_status="$(ETRNL_LEGACY_EXECUTE=1 node "$ROOT/scripts/execute-evidence-check.mjs" <<<"$execute_missing_install_state")"
 if [[ "$execute_missing_install_status" == "missing-install-proof" ]]; then ok "execute evidence checker blocks missing install proof"; else not_ok "execute evidence checker blocks missing install proof: $execute_missing_install_status"; fi
 execute_docs_install_state="$(jq -cn '{requestedSkills:[{value:"etrnl-dev-execute",at:"2026-01-01T00:00:00Z"}],edits:{"AGENTS.md":"2026-01-01T00:00:01Z"}}')"
-execute_docs_install_status="$(node "$ROOT/scripts/execute-evidence-check.mjs" <<<"$execute_docs_install_state")"
+execute_docs_install_status="$(ETRNL_LEGACY_EXECUTE=1 node "$ROOT/scripts/execute-evidence-check.mjs" <<<"$execute_docs_install_state")"
 if [[ "$execute_docs_install_status" == "missing-install-proof" ]]; then ok "execute evidence checker blocks install-home edits without source files"; else not_ok "execute evidence checker blocks install-home edits without source files: $execute_docs_install_status"; fi
 execute_docs_install_ok_state="$(jq -cn '{requestedSkills:[{value:"etrnl-dev-execute",at:"2026-01-01T00:00:00Z"}],edits:{"AGENTS.md":"2026-01-01T00:00:01Z"},installProofRuns:[{value:"staged install passed",at:"2026-01-01T00:00:05Z"}]}')"
-execute_docs_install_ok_status="$(node "$ROOT/scripts/execute-evidence-check.mjs" <<<"$execute_docs_install_ok_state")"
+execute_docs_install_ok_status="$(ETRNL_LEGACY_EXECUTE=1 node "$ROOT/scripts/execute-evidence-check.mjs" <<<"$execute_docs_install_ok_state")"
 if [[ -z "$execute_docs_install_ok_status" ]]; then ok "execute evidence checker accepts install proof for install-home edits"; else not_ok "execute evidence checker accepts install proof for install-home edits: $execute_docs_install_ok_status"; fi
 execute_full_state="$(jq -cn --arg hash "$packet_hash_64" '{requestedSkills:[{value:"etrnl-dev-execute",at:"2026-01-01T00:00:00Z"},{value:"typescript-advanced-types",at:"2026-01-01T00:00:05Z"}],edits:{"src/api/types.ts":"2026-01-01T00:00:01Z","src/app.ts":"2026-01-01T00:00:01Z"},agentCalls:[{value:("subagent=etrnl-executor mode=write taskid=t1 lineageid=wave-1.t1 packethash=" + $hash),at:"2026-01-01T00:00:02Z"}],reviewerAgentCalls:[{value:("subagent=etrnl-spec-reviewer taskid=t1 lineageid=wave-1.t1 packethash=" + $hash),at:"2026-01-01T00:00:03Z"},{value:("subagent=etrnl-quality-reviewer taskid=t1 lineageid=wave-1.t1 packethash=" + $hash),at:"2026-01-01T00:00:04Z"}],tddEvidenceRuns:[{value:"red_green_verified",at:"2026-01-01T00:00:05Z"}],simplifierRuns:[{value:"code-simplifier reviewed",at:"2026-01-01T00:00:06Z"}],typeReviewRuns:[{value:"advanced types reviewed",at:"2026-01-01T00:00:07Z"}]}')"
-execute_full_status="$(node "$ROOT/scripts/execute-evidence-check.mjs" <<<"$execute_full_state")"
+execute_full_status="$(ETRNL_LEGACY_EXECUTE=1 node "$ROOT/scripts/execute-evidence-check.mjs" <<<"$execute_full_state")"
 if [[ -z "$execute_full_status" ]]; then ok "execute evidence checker accepts complete evidence"; else not_ok "execute evidence checker accepts complete evidence: $execute_full_status"; fi
 if node "$ROOT/scripts/agent-task-packet-check.mjs" --template >/dev/null 2>&1; then
   not_ok "agent packet template requires explicit mode"
@@ -3164,7 +3164,7 @@ else
   not_ok "sycophancy hook should skip under minimal profile"
 fi
 sycophancy_standard_out="$(ETRNL_HOOK_PROFILE=standard run_hook cc-posttooluse-sycophancy.sh "$sycophancy_payload")"
-assert_json_expr "sycophancy hook blocks under standard profile" "$sycophancy_standard_out" '.decision == "block"'
+assert_json_expr "agreement is advisory under standard profile" "$sycophancy_standard_out" '.continue == true and (.hookSpecificOutput.additionalContext | contains("Evidence-before-agreement"))'
 
 observer_payload="$(jq -cn \
   --arg cwd "$ROOT" \

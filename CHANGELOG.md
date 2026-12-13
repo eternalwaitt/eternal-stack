@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## Unreleased
 
+### Companion efficiency and recovery
+
+- Route focused questions and small diff reviews directly. Native direct fixes need no new state file. Managed runs retain their evidence requirements.
+- Bind recovery to the installed host, report unreadable history, share a source fingerprint across checkpoints and offer compact context and selection output.
+- Keep check arguments out of new receipts, guard cleanup against process reuse, distinguish partial verification and avoid charging successful rechecks as repairs.
+- Inherit Codex models by default. Confirm explicit models through the host inventory. Optional installs no longer create shadow overrides.
+- Make ordinary CLI style and organization-specific mail workflows opt-in. Agreement wording and repeat checks are advisory. Keep authorization, destructive-action and verification protections.
+- Run the hook suite once through full Doctor and isolate its workflow diagnostics. See [configuration](docs/configuration.md) for migration switches.
+
 ### Added
 
 - Security audit check `sec-08-authentication-session-abuse` for browser credential storage, enumeration, password reset/recovery, rate limits, proxy identity, session revocation, OAuth, MFA/passkeys, and privileged step-up.

@@ -15,7 +15,7 @@ function fixture(t, budget = {}) {
   const env = { ...process.env, ETRNL_RUNS_DIR: path.join(root, 'runs'), GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'user.name', GIT_CONFIG_VALUE_0: 'Fixture', GIT_CONFIG_KEY_1: 'user.email', GIT_CONFIG_VALUE_1: 'fixture@example.invalid' };
   for (const args of [['init', '-q'], ['add', '.'], ['commit', '-qm', 'fixture']]) assert.equal(spawnSync('git', args, { cwd, env }).status, 0);
   const contract = path.join(root, 'contract.json');
-  fs.writeFileSync(contract, JSON.stringify(resolveWorkflowContract({ version: 1, intent: 'build', scope: 'contained', risk: 'low', authorizedBudget: budget })));
+  fs.writeFileSync(contract, JSON.stringify(resolveWorkflowContract({ version: 1, intent: 'build', scope: 'contained', risk: 'low', workKind: 'substantive', authorizedBudget: budget })));
   const run = (...args) => spawnSync(process.execPath, [cli, ...args], { cwd, env, encoding: 'utf8' });
   const init = run('init', '--session', 'task', '--cwd', cwd, '--workflow-contract', contract);
   assert.equal(init.status, 0, init.stderr);
@@ -179,4 +179,19 @@ test('bounded output retains a late failure diagnostic after a noisy prefix', as
   assert.match(result.stderr, /truncated; final stdout\/stderr tails follow/);
   assert.ok(f.ledger().checks[0].forwardedBytes <= 256 * 1024);
   assert.equal(f.ledger().checks[0].exitCode, 7);
+});
+
+test('a reused owner PID cannot hold a slot or authorize killing an unrelated group',async t=>{
+  const {acquireCheckSlot}=await import('../scripts/lib/check-coordination.mjs');
+  const {processBirth}=await import('../scripts/lib/review-controller.mjs');
+  if (!processBirth(process.pid)) return t.skip('OS birth time unavailable');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'coordination-reuse-'));
+  t.after(()=>fs.rmSync(dir,{force:true,recursive:true}));
+  const file=path.join(dir,'slots.json');
+  fs.writeFileSync(file,JSON.stringify({active:[{pid:process.pid,ownerBirth:'old',childPid:process.pid,childBirth:'old',maxConcurrent:1}]}));
+  const signals=[];
+  t.mock.method(process,'kill',(pid,signal)=>{if(signal!==0) signals.push([pid,signal]);return true;});
+  const slot=await acquireCheckSlot(file,{waitMs:100});
+  slot.release();
+  assert.deepEqual(signals,[]);
 });

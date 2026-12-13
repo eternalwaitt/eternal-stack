@@ -21,6 +21,8 @@ Core setup requires Git and Node.js 22 or newer. Run the installer from a v0.12.
 
 The commands above describe v0.12.0 and newer. Earlier tags retain their previous installation behavior.
 
+Optional Codex installation preserves the effective startup file by default and never creates a shadow override. Explicit startup replacement targets a nonempty existing override or the base file.
+
 The rest of this document describes the **alternative optional orchestration packages**, selected by `--profile orchestrated` or `--profile full`. They are not installed by default and do not layer on top of Core. Existing incompatible installs must be migrated before switching profiles. `--host` selects hosts only for Core; the optional profiles stage both host homes. Their installed behavior differs by host. See the [host capability matrix](host-capabilities.md). `ETRNL_ENABLE_STRICT=0` is a reduced-hook mode, not observer-only: stop and spawn enforcement remain.
 
 

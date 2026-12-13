@@ -28,7 +28,7 @@ test('completed bound task checkpoints; absent task never creates or reserves',a
  const api=mock();api.continuityCompletion=async()=>({required:true,ok:true});assert.deepEqual(await handleHostEvent(fixture('Stop'),api),{});assert.equal(api.calls[0][0],'checkpoint');
  api.calls.length=0;api.continuityCompletion=async()=>({required:false,ok:true});assert.deepEqual(await handleHostEvent(fixture('Stop'),api),{});assert.equal(api.calls.length,0);
 });
-for(const event of ['Interrupt','SessionEnd','PreCompact','PostCompact','PostToolUse'])test(`${event} preserves canonical checkpoint without reset`,async()=>{
+for(const event of ['Interrupt','SessionEnd','PreCompact','PostCompact'])test(`${event} preserves canonical checkpoint without reset`,async()=>{
  const api=mock();await handleHostEvent(fixture(event,'codex',{tool_name:'Bash',tool_response:'SECRET'}),api);assert.deepEqual(api.calls,[['checkpoint',{cwd:'/tmp/project',session:'fixture-session'}]]);
 });
 test('Claude StopFailure checkpoints; no invented Interrupt support',async()=>{
@@ -41,4 +41,13 @@ test('malformed/mismatched envelope and excessive payload rejected before API us
 test('retrieval receipt records observation only and excludes raw payload',async()=>{
  const api=mock(),receipts=[];api.retrieveKnowledge=async()=>({count:1,text:'note',receipt:{projectId:'p',lessonIds:['l'],queryDigest:'digest',classification:'retrieval_only'}});api.recordRetrieval=value=>receipts.push(value);
  await handleHostEvent(fixture('PreToolUse','codex',{tool_name:'Bash',tool_input:{command:'raw private query'}}),api);assert.equal(receipts.length,1);assert.equal(receipts[0].receipt.classification,'retrieval_only');assert.doesNotMatch(JSON.stringify(receipts),/raw private query/);
+});
+
+test('unchanged tool traffic creates no snapshots and prompt reuses scoped lessons',async()=>{
+ const api=mock();
+ for(let i=0;i<10;i++)await handleHostEvent(fixture('PostToolUse','codex',{tool_name:'Bash'}),api);
+ api.readContinuity=async()=>({knowledge:{text:'already scoped',count:1}});
+ const result=await handleHostEvent(fixture('UserPromptSubmit'),api);
+ assert.deepEqual(api.calls,[]);
+ assert.match(result.hookSpecificOutput.additionalContext,/already scoped/);
 });

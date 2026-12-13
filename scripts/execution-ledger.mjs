@@ -28,6 +28,7 @@ import { explainSpawnVerdict } from "./lib/spawn-guard-explain.mjs";
 import { loadPlanRegistry, resolvePlanScopeFromFile } from "./lib/spawn-registry.mjs";
 import { classifyReviewScope } from "./review-scope.mjs";
 import { readStdinJson, readStdinRaw } from "./lib/read-stdin.mjs";
+import { SECRET_PATTERN, publicCheck } from "./lib/private-strings.mjs";
 import { acquireCheckSlot, checkOwnerAlive } from "./lib/check-coordination.mjs";
 import { CHECK_RESOURCE_LIMITS, admitBudgetAction, validateWorkflowContract } from "./lib/workflow-contract.mjs";
 
@@ -732,7 +733,7 @@ function initLedger() {
   // declares which worktree the run belongs to, and later commands run from inside
   // that worktree must resolve the pointer this init writes.
   const bucket = sessionBucket(argValue("--session", process.env.CLAUDE_SESSION_ID || "default"), cwd);
-  const runId = `run-${bucket}-${Date.now()}`;
+  const runId = `run-wt.${worktreeKey(cwd)}.${bucket}-${Date.now()}`;
   const file = path.join(runsDir(), `${runId}.json`);
   const at = nowIso();
   const planPath = argValue("--plan");
@@ -870,6 +871,7 @@ function workflowState() {
   validateWorkflowContract(ledger.workflowContract);
   const commandRunEvidence = (ledger.checks ?? [])
     .filter((check) => check.evidenceKind === "command-run")
+    .map(publicCheck)
     .map(({ name, argv, status, exitCode, outputDigest, startedTreeHash, treeHash, at }) => ({
       name, argv, status, exitCode, outputDigest, startedTreeHash, treeHash, evidenceKind: "command-run", at,
     }));
@@ -1372,6 +1374,9 @@ function recordCheck() {
   const name = argValue("--name");
   const commandText = argValue("--command");
   const status = argValue("--status", "passed");
+  if ([name, commandText, argValue("--summary")].some(value => SECRET_PATTERN.test(value))) {
+    console.error("Sensitive check metadata rejected."); process.exit(2);
+  }
   if (!name || !commandText) {
     console.error("record-check requires --name and --command.");
     process.exit(2);
@@ -1385,7 +1390,8 @@ function recordCheck() {
     ledger.checks = ledger.checks ?? [];
     ledger.checks.push({
       name,
-      command: commandText,
+      command: "self-reported",
+      commandDigest: createHash("sha256").update(commandText).digest("hex"),
       status,
       evidenceKind: "self-reported",
       outputSummary: argValue("--summary"),
@@ -1438,7 +1444,12 @@ async function runCheck() {
   const initialLedger = readJson(file);
   const cwd = path.resolve(initialLedger.cwd || process.cwd());
   const commandDigest = createHash("sha256").update(JSON.stringify(argv)).digest("hex");
-  const reuseKey = argValue("--reuse-key", "");
+  const rawKey = argValue("--reuse-key", "");
+  if ([name, ...argv, rawKey].some(arg => SECRET_PATTERN.test(arg) || /(?:--?(?:password|token|secret|api-key)(?:=|$)|Bearer\s+|:\/\/[^\s/@]+:[^\s/@]+@)/i.test(arg))) {
+    console.error("Sensitive check arguments rejected. Supply credentials through the environment.");
+    process.exit(2);
+  }
+  const reuseKey = rawKey && createHash("sha256").update(rawKey).digest("hex");
   // Only hashes are retained; environment values can contain credentials.
   const environmentDigest = createHash("sha256").update(JSON.stringify(Object.entries(process.env).sort(([a], [b]) => a.localeCompare(b)))).digest("hex");
   const maxConcurrent = Number(argValue("--max-concurrent-checks", String(CHECK_RESOURCE_LIMITS.defaultConcurrency)));
@@ -1476,7 +1487,10 @@ async function runCheck() {
       return ledger;
     }
     let usage = ledger.workflowBudgetUsage ?? { workers: 0, concurrentWorkers: 0, reviews: 0, retries: 0, verificationAttempts: 0 };
-    if (attempt > 1) {
+    const previous = ledger.checks?.findLast(row => row.evidenceKind === "command-run" && (row.name === name || row.commandDigest === commandDigest));
+    const retrying = pending > 0 || (previous && previous.status !== "passed"
+      && (!startedTreeHash || !previous.treeHash || previous.treeHash === startedTreeHash));
+    if (retrying) {
       const retry = admitBudgetAction(ledger.workflowContract, usage, "retry");
       if (!retry.allowed) { budgetDenial = retry.reason; return ledger; }
       usage = { ...usage, retries: (usage.retries ?? 0) + 1 };
@@ -1488,7 +1502,7 @@ async function runCheck() {
     ledger.workflowCheckReservations = ledger.workflowCheckReservations ?? [];
     ledger.workflowCheckReservations.push({ id: reservationId, name, commandDigest, ownerPid: process.pid, at: nowIso(), attempt });
     ledger.updatedAt = nowIso();
-    appendEvent(ledger, "workflow.budget-reserved", { action: attempt > 1 ? "retry+verification" : "verification", name, attempt, usage });
+    appendEvent(ledger, "workflow.budget-reserved", { action: retrying ? "retry+verification" : "verification", name, attempt, usage });
     return ledger;
   });
   if (budgetDenial) {
@@ -1597,8 +1611,8 @@ async function runCheck() {
   }
   const evidence = {
     name,
-    command: argv.map((part) => JSON.stringify(part)).join(" "),
-    argv,
+    command: publicCheck({argv}).argv[0],
+    ...publicCheck({argv}),
     status,
     evidenceKind: "command-run",
     pid,
@@ -2444,8 +2458,8 @@ function reconcilePointers() {
       continue;
     }
     const ownerSession = safeId(ledger.sessionId || "default");
-    // runId is `run-<bucket>-<timestamp>`; the bucket is everything between them.
-    const bucket = String(ledger.runId || "").replace(/^run-/, "").replace(/-\d+$/, "");
+    // Both unindexed legacy IDs and worktree-prefixed IDs retain the original session.
+    const bucket = String(ledger.runId || "").replace(/^run-(?:wt\.[a-f0-9]{12}\.)?/, "").replace(/-\d+$/, "");
     if (bucket && ownerSession !== bucket) {
       findings.push({
         kind: "session-divergence",

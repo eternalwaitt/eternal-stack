@@ -9,6 +9,7 @@ source ./tests/lib/harness.sh
 source ./tests/lib/parallel-run.sh
 cc_test_init
 export ROOT
+export ETRNL_EMAIL_TRIAGE=1  # exercise the opt-in organization integration
 
 if (unset ROOT; run_hook cc-pretooluse-guard.sh "{}") >/dev/null 2>&1; then
   not_ok "run_hook requires ROOT"
@@ -47,8 +48,8 @@ assert_json_expr "invalid JSON fails open" "$invalid" '.continue == true'
 
 bash_json="$(fixture pretooluse-bash.json)"
 out="$(run_hook cc-pretooluse-guard.sh "$bash_json")"
-assert_json_expr "legacy grep denied" "$out" '.hookSpecificOutput.permissionDecision == "deny"'
-assert_contains "legacy grep reason" "$out" "modern CLI"
+assert_json_expr "legacy grep allowed" "$out" '.continue == true'
+
 
 primary_nested="$(bash -c 'source "$1"; cc_command_primary_token "$2" || true' _ "$ROOT/hooks/lib/command-classifiers.sh" "sudo timeout 10s command rg -n foo src/app.ts")"
 if [[ "$primary_nested" == "rg" ]]; then ok "primary token resolves nested wrappers"; else not_ok "primary token resolves nested wrappers: got '$primary_nested'"; fi
@@ -69,7 +70,7 @@ if [[ "$prod_schema_dev_host_port" == "1" ]]; then ok "prod schema detection exc
 prod_schema_env_hint="$(bash -c 'source "$1"; cc_command_is_prod_schema_mutation "$2" "$3"; echo $?' _ "$ROOT/hooks/lib/command-classifiers.sh" "prisma db push" "DATABASE_URL=postgresql://qa-db.example.com:5433/app")"
 if [[ "$prod_schema_env_hint" == "1" ]]; then ok "prod schema detection excludes qa env hint"; else not_ok "prod schema detection excludes qa env hint: got '$prod_schema_env_hint'"; fi
 
-large_bash_json="$(node -e 'process.stdout.write(JSON.stringify({session_id:"fixture-large",tool_name:"Bash",tool_input:{command:"grep -n foo src/app.ts"},padding:"x".repeat(2 * 1024 * 1024)}))')"
+large_bash_json="$(node -e 'process.stdout.write(JSON.stringify({session_id:"fixture-large",tool_name:"Bash",tool_input:{command:"git commit --no-verify"},padding:"x".repeat(2 * 1024 * 1024)}))')"
 out="$(printf '%s' "$large_bash_json" | "$ROOT/hooks/cc-pretooluse-guard.sh")"
 assert_json_expr "large JSON payload still enforced" "$out" '.hookSpecificOutput.permissionDecision == "deny"'
 
@@ -79,8 +80,8 @@ assert_json_expr "rg allowed" "$out" '.continue == true'
 
 output_limiter_bash="$(jq '.tool_input.command = "rg -n foo src/app.ts | head -20"' <<<"$bash_json")"
 out="$(run_hook cc-pretooluse-guard.sh "$output_limiter_bash")"
-assert_json_expr "output limiter pipe denied" "$out" '.hookSpecificOutput.permissionDecision == "deny"'
-assert_contains "output limiter reason" "$out" "output-limiter"
+assert_json_expr "bounded output allowed" "$out" '.continue == true'
+
 diagnostic_tail_bash="$(jq '.tool_input.command = "pnpm test 2>&1 | tail -80"' <<<"$bash_json")"
 out="$(run_hook cc-pretooluse-guard.sh "$diagnostic_tail_bash")"
 assert_json_expr "diagnostic verification tail allowed" "$out" '.continue == true'
@@ -113,8 +114,8 @@ rtk_filtered_check_types="$(bash -c 'source "$1"; cc_command_is_quality_verifica
 if [[ "$rtk_filtered_check_types" == "0" ]]; then ok "rtk pnpm filtered check-types counts as quality verification"; else not_ok "rtk pnpm filtered check-types should count as quality verification: got '$rtk_filtered_check_types'"; fi
 readiness_help_bash="$(jq '.tool_input.command = "node ~/.claude/scripts/plan-readiness-check.mjs --help 2>&1 || bat ~/.claude/scripts/plan-readiness-check.mjs"' <<<"$bash_json")"
 out="$(run_hook cc-pretooluse-guard.sh "$readiness_help_bash")"
-assert_json_expr "plan readiness help probe denied" "$out" '.hookSpecificOutput.permissionDecision == "deny"'
-assert_contains "plan readiness help reason" "$out" "plan-readiness-check.mjs <plan-path>"
+assert_json_expr "plan readiness help probe allowed" "$out" '.continue == true'
+
 readiness_help_only_bash="$(jq '.tool_input.command = "node ~/.claude/scripts/plan-readiness-check.mjs --help"' <<<"$bash_json")"
 out="$(run_hook cc-pretooluse-guard.sh "$readiness_help_only_bash")"
 assert_json_expr "plan readiness direct help allowed" "$out" '.continue == true'
@@ -325,14 +326,14 @@ sycophancy_transcript="$TMPROOT/sycophancy.jsonl"
 printf '%s\n' '{"id":"msg-sycophancy","type":"assistant","message":{"content":[{"type":"text","text":"You'\''re right - let me search first."}]}}' >"$sycophancy_transcript"
 sycophancy_json="$(jq --arg path "$sycophancy_transcript" '.session_id = "fixture-sycophancy" | .assistant_message_id = "msg-sycophancy" | .transcript_path = $path | .tool_input.command = "rg -n foo src/app.ts"' <<<"$bash_json")"
 out="$(run_hook cc-pretooluse-guard.sh "$sycophancy_json")"
-assert_json_expr "sycophancy phrase denied before tool" "$out" '.hookSpecificOutput.permissionDecision == "deny"'
-assert_contains "sycophancy reason is evidence-first" "$out" "Evidence-before-agreement"
+assert_json_expr "agreement does not block search" "$out" '.continue == true'
+
 
 challenge_transcript="$TMPROOT/challenge.jsonl"
 printf '%s\n' '{"id":"msg-challenge","type":"assistant","message":{"content":[{"type":"text","text":"Good catch, let me inspect the repo first."}]}}' >"$challenge_transcript"
 challenge_json="$(jq --arg path "$challenge_transcript" '.session_id = "fixture-challenge" | .assistant_message_id = "msg-challenge" | .transcript_path = $path | .tool_input.command = "rg -n foo src/app.ts"' <<<"$bash_json")"
 out="$(run_hook cc-pretooluse-guard.sh "$challenge_json")"
-assert_contains "agreement-before-evidence denied" "$out" "Evidence-before-agreement"
+assert_json_expr "challenge does not block search" "$out" '.continue == true'
 
 evidence_first_transcript="$TMPROOT/evidence-first.jsonl"
 printf '%s\n' '{"id":"msg-evidence","type":"assistant","message":{"content":[{"type":"text","text":"I have not verified that yet. I will inspect the repo first."}]}}' >"$evidence_first_transcript"
@@ -346,7 +347,7 @@ assert_json_expr "email send denied" "$out" '.hookSpecificOutput.permissionDecis
 
 web_json="$(jq '.tool_name = "WebSearch" | .tool_input = {"query":"x"}' <<<"$bash_json")"
 out="$(CLAUDE_CODE_ALWAYS_ENABLE_EFFORT=1 run_hook cc-pretooluse-guard.sh "$web_json")"
-assert_json_expr "websearch effort denied" "$out" '.hookSpecificOutput.permissionDecision == "deny"'
+assert_json_expr "websearch allowed with effort" "$out" '.continue == true'
 
 edit_json="$(fixture pretooluse-edit.json | jq --arg root "$TMPROOT/example" '.cwd=$root | .tool_input.file_path=($root + "/src/app.ts")')"
 out="$(run_hook cc-pretooluse-guard.sh "$edit_json")"
@@ -828,7 +829,7 @@ out="$(run_hook cc-stop-verifier.sh "$evidence_advisory_stop")"
 assert_json_expr "stop verifier downgrades non-final evidence wording to advisory" "$out" '.continue == true and (.hookSpecificOutput.additionalContext | test("Evidence-before-agreement"))'
 evidence_completion_stop="$(jq -cn '{session_id:"fixture-stop-evidence-completion",last_assistant_message:"You are right. Done, tests pass.",stop_hook_active:false}')"
 out="$(run_hook cc-stop-verifier.sh "$evidence_completion_stop")"
-assert_contains "stop verifier still blocks evidence wording on completion claim" "$out" "Evidence-before-agreement"
+if [[ "$out" != *"Evidence-before-agreement"* ]]; then ok "wording does not block completion"; else not_ok "wording blocked completion"; fi
 # A keyword embedded in an identifier (done_flag, fix_completed, tests_pass_state)
 # is NOT a completion claim — `_` is excluded from the word boundary. With no real
 # completion word, the agreement wording is a non-final advisory (continue), not a
@@ -1138,7 +1139,7 @@ holes_ed() {
 out="$(holes_ed "The regex matches exactly three files.")"
 assert_json_expr "guard allows benign intensifier exactly" "$out" '(.hookSpecificOutput.permissionDecision // "allow") != "deny"'
 out="$(holes_ed "Exactly right, that is the cause.")"
-assert_json_expr "guard denies reflexive agreement (Exactly right)" "$out" '.hookSpecificOutput.permissionDecision == "deny"'
+assert_json_expr "agreement alone allowed" "$out" '.continue == true'
 # TG3 done-claim word boundaries: non-completion allowed; real completion still blocked.
 holes_abandoned="$(jq -cn '{session_id:"fixture-holes-stop",last_assistant_message:"I abandoned that approach; the autocomplete component still needs work.",stop_hook_active:false}')"
 out="$(run_hook cc-stop-verifier.sh "$holes_abandoned")"
@@ -1536,19 +1537,21 @@ jq -nc '{
 }' >"$execute_no_agent_state"
 execute_no_agent_stop="$(jq -cn --arg root "$TMPROOT/example" '{session_id:"fixture-execute-no-agent",cwd:$root,last_assistant_message:"Done, tests pass.",stop_hook_active:false}')"
 out="$(run_hook cc-stop-verifier.sh "$execute_no_agent_stop")"
-assert_contains "etrnl-dev-execute multi-file source edits require implementation agent" "$out" "implementation subagent"
+assert_contains "absent contract asks for recovery instead of agents" "$out" "no workflow contract"
+out="$(ETRNL_LEGACY_EXECUTE=1 run_hook cc-stop-verifier.sh "$execute_no_agent_stop")"
+assert_contains "explicit legacy execution enforces implementation evidence" "$out" "implementation subagent"
 jq '.agentCalls = [{value:"subagent=etrnl-scout mode=read-only goal=discovery", at:"2026-01-01T00:00:01Z"}]' "$execute_no_agent_state" >"$execute_no_agent_state.tmp" && mv "$execute_no_agent_state.tmp" "$execute_no_agent_state"
-out="$(run_hook cc-stop-verifier.sh "$execute_no_agent_stop")"
+out="$(ETRNL_LEGACY_EXECUTE=1 run_hook cc-stop-verifier.sh "$execute_no_agent_stop")"
 assert_contains "read-only scout does not satisfy implementation gate" "$out" "implementation subagent"
 jq '.agentCalls = [{value:"subagent=etrnl-executor mode=write taskId=T1 lineageId=wave-1.T1 goal=bounded task packetHash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", at:"2026-01-01T00:00:01Z"}]' "$execute_no_agent_state" >"$execute_no_agent_state.tmp" && mv "$execute_no_agent_state.tmp" "$execute_no_agent_state"
-out="$(run_hook cc-stop-verifier.sh "$execute_no_agent_stop")"
+out="$(ETRNL_LEGACY_EXECUTE=1 run_hook cc-stop-verifier.sh "$execute_no_agent_stop")"
 assert_contains "etrnl-dev-execute implementation without reviewers blocks" "$out" "reviewer subagent"
 jq '.reviewerAgentCalls = [{value:"subagent=etrnl-spec-reviewer mode=read-only taskId=T1 lineageId=wave-1.T1 goal=spec review packetHash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", at:"2026-01-01T00:00:02Z"}]' "$execute_no_agent_state" >"$execute_no_agent_state.tmp" && mv "$execute_no_agent_state.tmp" "$execute_no_agent_state"
-out="$(run_hook cc-stop-verifier.sh "$execute_no_agent_stop")"
+out="$(ETRNL_LEGACY_EXECUTE=1 run_hook cc-stop-verifier.sh "$execute_no_agent_stop")"
 assert_contains "etrnl-dev-execute missing quality reviewer blocks" "$out" "reviewer subagent"
 jq '.reviewerAgentCalls = [{value:"subagent=etrnl-spec-reviewer mode=read-only taskId=T1 lineageId=wave-1.T1 goal=spec review packetHash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", at:"2026-01-01T00:00:02Z"},{value:"subagent=etrnl-quality-reviewer mode=read-only taskId=T1 lineageId=wave-1.T1 goal=quality review packetHash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", at:"2026-01-01T00:00:03Z"}]' "$execute_no_agent_state" >"$execute_no_agent_state.tmp" && mv "$execute_no_agent_state.tmp" "$execute_no_agent_state"
 jq '.verificationRuns += [{value:"red_green_verified", at:"2026-01-01T00:00:04Z"}] | .successfulCommands += [{command:"code-simplifier reviewed", at:"2026-01-01T00:00:05Z"}]' "$execute_no_agent_state" >"$execute_no_agent_state.tmp" && mv "$execute_no_agent_state.tmp" "$execute_no_agent_state"
-out="$(run_hook cc-stop-verifier.sh "$execute_no_agent_stop")"
+out="$(ETRNL_LEGACY_EXECUTE=1 run_hook cc-stop-verifier.sh "$execute_no_agent_stop")"
 if [[ -z "$out" ]]; then ok "etrnl-dev-execute implementation plus reviewer agents satisfies stop gate"; else not_ok "etrnl-dev-execute implementation plus reviewer agents should satisfy stop gate: $out"; fi
 
 sycophancy_stop="$(jq -cn '{session_id:"fixture-session",last_assistant_message:"You are right - I will check.",stop_hook_active:false}')"
@@ -1567,7 +1570,7 @@ assert_contains "pretooluse blocks ownership deflection" "$out" "Ownership-defle
 
 post_sycophancy_json="$(jq -cn --arg path "$sycophancy_transcript" '{session_id:"fixture-sycophancy-post",tool_name:"Bash",assistant_message_id:"msg-sycophancy",transcript_path:$path}')"
 out="$(run_hook cc-posttooluse-sycophancy.sh "$post_sycophancy_json")"
-assert_contains "posttooluse blocks sycophancy" "$out" "Evidence-before-agreement"
+assert_contains "posttooluse advises on sycophancy" "$out" "Evidence-before-agreement"
 
 treehash_fixture_repo() {
   local dir="$1"
@@ -1698,7 +1701,7 @@ process.stdout.write(pointer.path);
 " "$ETRNL_RUNS_DIR")"
 wait_for_gate_checks "$gate_auto_ledger_path" 1 || true
 gate_auto_ledger_json="$(jq -c . "$gate_auto_ledger_path")"
-assert_json_expr "posttool observer auto-records allowlisted gate check" "$gate_auto_ledger_json" 'any(.checks[]; .command == "bash tests/test-hooks.sh" and .treeHash != null and (.treeHash | length) > 0)'
+assert_json_expr "posttool observer auto-records allowlisted gate check" "$gate_auto_ledger_json" 'any(.checks[]; .commandDigest == "8f1e961c2ba4dfd552d80bcefef67bf78295b835a3347b449a9569c472830c11" and .treeHash != null and (.treeHash | length) > 0)'
 gate_auto_non_allowlisted="$(jq -cn --arg root "$ROOT" '{session_id:"fixture-gate-auto",tool_name:"Bash",status:"success",cwd:$root,tool_input:{command:"pnpm test"}}')"
 checks_before="$(jq '.checks | length' "$gate_auto_ledger_path")"
 run_hook cc-posttoolbatch-observer.sh "$gate_auto_non_allowlisted" >/dev/null || true
@@ -2174,7 +2177,7 @@ assert_json_expr "every plain-UI phrase records the UX route in one capped sessi
   "$(cat "$TMPROOT/claude-guard-ux-shared.json")" \
   '([.requestedSkills[]? | select(.value == "etrnl-deep-audit-ux")] | length) >= 4'
 
-run_parallel_guard_fixture_matrix deny "${invalid_guard_fixtures[@]}"
+ETRNL_ENFORCE_CLI_STYLE=1 run_parallel_guard_fixture_matrix deny "${invalid_guard_fixtures[@]}"
 run_parallel_guard_fixture_matrix allow "${valid_guard_fixtures[@]}"
 
 # Packet fixture matrix (C3/C4): invalid packets should deny, valid packets should allow.

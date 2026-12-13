@@ -314,19 +314,19 @@ export function findCategory(categoryId) {
  * Resolve the explicit spawn model and reasoning effort for one registered lane.
  *
  * @param {{ laneId: string, modelTier: string, modelTierJustification?: string }} laneEntry
- * @returns {{ laneId: string, modelTier: string, model: string, reasoningEffort: string }}
+ * @returns {{ laneId: string, modelTier: string, model?: string, reasoningEffort: string }}
  */
 export function resolveLaneDispatch(laneEntry) {
   const { laneId, modelTier, modelTierJustification } = laneEntry ?? {};
   assertLaneTier(laneId, modelTier, modelTierJustification);
   const { model, reasoningEffort } = resolveCodexModel({ modelTier, modelTierJustification });
-  return { laneId, modelTier, model, reasoningEffort };
+  return { laneId, modelTier, ...(model === "inherit" ? {} : { model }), reasoningEffort };
 }
 
 /**
  * Resolve every lane spawn for one category in registry order.
  *
- * @returns {Array<{ laneId: string, modelTier: string, model: string, reasoningEffort: string }>}
+ * @returns {Array<{ laneId: string, modelTier: string, model?: string, reasoningEffort: string }>}
  */
 export function categoryLaneDispatch(categoryId) {
   const category = findCategory(categoryId);

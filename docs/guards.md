@@ -35,17 +35,17 @@ Rule families (aggregated where possible so the agent can fix multiple issues in
 | Family | Examples |
 | --- | --- |
 | Destructive Bash | `rm -rf`, broad deletes outside approved cleanup manifests |
-| Output limiters | Pipes through `head`, `tail`, `sed -n` on command output that must be fully inspected |
+| CLI style | Legacy tools and limiter pipes only when ETRNL_ENFORCE_CLI_STYLE=1 |
 | Inventory dumps | Unbounded `code-health-inventory.mjs --json` or `workflow-health.mjs --json` |
 | Memory scans | Broad `~/.codex` memory directory scans instead of bounded file queries |
 | Serena scope | `mcp__serena__search_for_pattern` without `relative_path` / glob / char limits |
 | Read scope | Directory `Read` calls |
 | Edit scope | Blind source edits, new source files without reuse search |
 | File sprawl | Optional: `CLAUDE_GUARD_FILE_SPRAWL=1` blocks a fourth-or-later new source file per session (once three already exist) unless write-scope coverage exists |
-| Repeats | Identical verification or shell commands with no state change |
+| Repeats | Advisory after safety checks, including when local state has not changed |
 | Dev servers | Local servers without an explicit port from `port-guard.mjs` |
 | Email / GWS writes | Risky outbound writes without triage context |
-| WebSearch | Stale or missing canary when strict WebSearch checks are active |
+| WebSearch | Recent failed canary triggers advice |
 | Policy / complexity | `code-patterns` and `complexity-check.mjs` violations on edited paths |
 | Test weakening | Edits that remove assertions or safety checks |
 | Subagents | Underspecified `Task` / `Agent` packets when a ledger expects structure |
@@ -59,7 +59,7 @@ Blocks completion claims on `Stop` when evidence is missing or stale. Runs in bo
 
 Checks include:
 
-- Evidence-discipline violations (agreement before verification). Completion claims still block; non-final status updates receive advisory context instead of a hard Stop block.
+- Agreement wording is advisory. Actual verification and authorization gates still apply.
 - Completion language (`done`, `fixed`, `tests pass`, and similar) without matching verification runs after source edits.
 - Incomplete execution-ledger evidence when a plan run is active.
 - Stale verification when the worktree hash changed or is unknown. A green ledger check with matching `treeHash` stays fresh after compact; `compact_post` no longer unconditionally marks verification stale when the hash resolves. Status-only completions are advisory unless a plan run or edits make verification relevant. Staleness is scoped to the paths edited *after* the last recorded verification: when every one of them is non-runtime under the `diff-triviality.mjs` taxonomy (docs, assets, metadata), the green run still describes the executable state and the gate stays quiet — one runtime path among them puts it back in force. Verification runs include project gate scripts (`bash tests/test-hooks.sh`, `node --test`) and health gates (`bash scripts/doctor.sh`) alongside package-manager tasks, but only when the command actually executes them; reading or searching a gate script does not count.
@@ -73,7 +73,7 @@ Explicit non-final status updates (paused deploy, awaiting approval, work in pro
 
 ## Post-write strict hooks
 
-- **`cc-posttooluse-sycophancy.sh`**: blocks reflexive agreement phrases without evidence in the post-tool assistant message; may trigger `cc-hindsight-lesson.py`.
+- **`cc-posttooluse-sycophancy.sh`**: advises on reflexive agreement phrases without evidence in the post-tool assistant message; may trigger `cc-hindsight-lesson.py`.
 - **`cc-posttooluse-quality.sh`**: blocks when `complexity-check.mjs` reports complexity or test-quality regressions on the edited file.
 - **`cc-posttoolusefailure-diagnose.sh`**: records failures; blocks only repeated identical failure fingerprints.
 

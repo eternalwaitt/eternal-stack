@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import { argValue } from "./lib/cli-args.mjs";
 import { readStdinJson } from "./lib/read-stdin.mjs";
 import {
-  resolveWorkflowContract,
+  resolveWorkflowOptions,
   validateWorkflowContract,
-  WORKFLOW_CONTRACT_VERSION,
+
 } from "./lib/workflow-contract.mjs";
 
 const [command = "help", ...args] = process.argv.slice(2);
@@ -23,22 +23,21 @@ function inputJson() {
 
 try {
   if (command === "resolve") {
-    const budgetCap = value("--budget-cap");
-    const authorizedBudget = value("--authorized-budget");
-    const contract = resolveWorkflowContract({
-      version: WORKFLOW_CONTRACT_VERSION,
-      intent: value("--intent"),
-      scope: value("--scope"),
-      risk: value("--risk"),
-      ...(authorizedBudget ? { authorizedBudget: JSON.parse(authorizedBudget) } : {}),
-      ...(budgetCap ? { budgetCap: JSON.parse(budgetCap) } : {}),
-    });
+    const values = {};
+    for (let i = 0; i < args.length; i++) {
+      const [flag, inline] = args[i].split(/=(.*)/s, 2);
+      if (!['--intent','--scope','--risk','--work-kind','--budget-cap','--authorized-budget'].includes(flag)) throw Error('unknown option: ' + flag);
+      const arg = inline ?? args[++i];
+      if (!arg || arg.startsWith('--') || Object.hasOwn(values, flag.slice(2))) throw Error('expected one value for ' + flag);
+      values[flag.slice(2)] = arg;
+    }
+    const contract = resolveWorkflowOptions(values);
     process.stdout.write(`${JSON.stringify(contract, null, 2)}\n`);
   } else if (command === "validate") {
     const contract = validateWorkflowContract(inputJson());
     process.stdout.write(`${JSON.stringify(contract, null, 2)}\n`);
   } else {
-    console.error("usage: workflow-contract.mjs resolve --intent build|fix|explain|review|ship --scope contained|coupled|broad --risk low|high [--authorized-budget JSON] [--budget-cap JSON] | validate [--file <path>]");
+    console.error("usage: workflow-contract.mjs resolve --intent build|fix|explain|review|ship --scope contained|coupled|broad --risk low|high [--work-kind trivial|substantive] [--authorized-budget JSON] [--budget-cap JSON] | validate [--file <path>]");
     process.exit(2);
   }
 } catch (error) {

@@ -109,6 +109,13 @@ jq -nc '{
   startedAt: "2026-01-01T00:00:00Z"
 }' >"$email_state"
 email_dry_payload="$(jq -nc '{session_id:"canary-email-triage",tool_name:"Bash",tool_input:{command:"vivaz-email triage run --account agencia --max-inbox 50"}}')"
+# Exercise both project configurations in this isolated canary process.
+default_out="$(printf '%s' "$email_dry_payload" | ETRNL_EMAIL_TRIAGE=0 CLAUDE_GUARD_STATE_DIR="$canary_state" "$TARGET/hooks/cc-pretooluse-guard.sh")"
+if ! jq -e '.continue == true' <<<"$default_out" >/dev/null; then
+  printf 'fail: organization-specific triage guard activated without opt-in\n' >&2
+  exit 1
+fi
+export ETRNL_EMAIL_TRIAGE=1
 email_dry_out="$(printf '%s' "$email_dry_payload" | CLAUDE_GUARD_STATE_DIR="$canary_state" "$TARGET/hooks/cc-pretooluse-guard.sh")"
 if ! jq -e '.hookSpecificOutput.permissionDecision == "deny"' <<<"$email_dry_out" >/dev/null; then
   printf 'fail: email-triage canary accepted dry triage run: %s\n' "$email_dry_out" >&2

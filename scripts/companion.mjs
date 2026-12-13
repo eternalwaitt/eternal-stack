@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 import { nativeAdapterStatus } from './lib/host-adapters.mjs';
-import { readContinuity, resumeContinuity } from './lib/continuity.mjs';
+import { readContinuity, resumeContinuity, continuityPreview } from './lib/continuity.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { reviewAndResume } from './lib/review-controller.mjs';
-import { resolveWorkflowContract, projectStateInstructions } from './lib/workflow-contract.mjs';
-import { projectStateContext } from './lib/project-state.mjs';
+import { resolveWorkflowOptions, projectStateInstructions } from './lib/workflow-contract.mjs';
 
 const scriptDir = path.resolve(import.meta.dirname);
 const scriptRoot = path.dirname(scriptDir);
@@ -46,11 +45,12 @@ function parse(args) {
     while (i < rest.length) {
       const arg = rest[i];
       if (!arg.startsWith('--')) { opts.positional = rest.slice(i); break; }
-      const [flag, inlineValue] = arg.split('=', 2);
+      const [flag, inlineValue] = arg.split(/=(.*)/s, 2);
       const key = flag.slice(2);
       if (!['host', 'home', 'ledger', 'checkpoint', 'session', 'model', 'review-seconds', 'resume-seconds', 'request', 'feature', 'state-path', 'work-kind', 'from-session', 'run-id'].includes(key)) fail(`unknown run option: ${flag}`);
       const value = inlineValue ?? rest[++i];
       if (!value || value.startsWith('--')) fail(`${flag} requires a value`);
+      if (Object.hasOwn(opts.values,key)) fail("duplicate option: " + flag);
       opts.values[key] = value;
       i += 1;
     }
@@ -62,13 +62,15 @@ function parse(args) {
     const arg = rest[i];
     if (arg === '--') { opts.positional.push(...rest.slice(i + 1)); break; }
     if (!arg.startsWith('--')) { opts.positional.push(arg); continue; }
-    const [flag, inlineValue] = arg.split('=', 2);
+    const [flag, inlineValue] = arg.split(/=(.*)/s, 2);
     if (flag === '--resume-existing' && command === 'review-and-resume') { opts.values['resume-existing'] = true; continue; }
+    if (arg === '--brief' && ['context','select'].includes(command)) { opts.brief = true; continue; }
     if (flag === '--json') { opts.json = true; continue; }
     const key = flag.slice(2);
     if (!['intent', 'scope', 'risk', 'capability', 'budget-cap', 'authorized-budget', 'host', 'home', 'ledger', 'checkpoint', 'session', 'model', 'review-seconds', 'resume-seconds', 'request', 'feature', 'state-path', 'work-kind', 'from-session', 'run-id'].includes(key)) fail(`unknown option: ${flag}`);
     const value = inlineValue ?? rest[++i];
     if (!value || value.startsWith('--')) fail(`${flag} requires a value`);
+    if (Object.hasOwn(opts.values,key)) fail("duplicate option: " + flag);
     opts.values[key] = value;
   }
   if (opts.values.host && !['claude', 'codex'].includes(opts.values.host)) fail('--host must be claude or codex');
@@ -191,25 +193,19 @@ function inspect(opts) {
 }
 
 function select(opts) {
+  if (opts.positional.length) fail('select expects named options');
+  for (const key of Object.keys(opts.values)) {
+    if (!['intent','scope','risk','work-kind','authorized-budget','budget-cap','capability','host','home'].includes(key)) fail('unknown select option: --' + key);
+  }
   const { intent, scope, risk } = opts.values;
   if (!intent || !scope || !risk) fail('select requires --intent, --scope and --risk; scope and risk are never inferred by this helper');
-  let budgetCap;
-  if (opts.values['budget-cap']) {
-    try { budgetCap = JSON.parse(opts.values['budget-cap']); }
-    catch { fail('--budget-cap must be a JSON object'); }
-  }
-  let authorizedBudget;
-  if (opts.values['authorized-budget']) {
-    try { authorizedBudget = JSON.parse(opts.values['authorized-budget']); }
-    catch { fail('--authorized-budget must be a JSON object'); }
-  }
-  const contract = resolveWorkflowContract({ workKind: opts.values['work-kind'], version: 1, intent, scope, risk, ...(budgetCap ? { budgetCap } : {}), ...(authorizedBudget ? { authorizedBudget } : {}) });
+  const contract = resolveWorkflowOptions(opts.values);
   const index = readIndex();
   const verb = index.verbs[intent];
   if (!verb) fail(`no capability index entry for intent ${intent}`);
-  const requiredId = verb.requiredByMode?.[contract.mode] ?? null;
+  const requiredId = verb.requiredByScope?.[scope] ?? verb.requiredByMode?.[contract.mode] ?? null;
   const selectedIds = [...new Set([requiredId, opts.values.capability].filter(Boolean))];
-  const all = installedSkills();
+  const all = selectedIds.length ? installedSkills() : [];
   const capabilities = selectedIds.map(id => {
     const selected = all.find(item => item.id === id);
     if (!selected) fail(`capability is not available: ${id}`);
@@ -224,13 +220,16 @@ function select(opts) {
       loadRequired: required,
     };
   });
+  if (opts.brief) {
+    nativeInfo(opts);
+    return {contract, capabilities: capabilities.map(({id,path,required}) => ({id,path,required})), libraryRoot};
+  }
   const capability = capabilities.find(item => item.required) || capabilities[0] || null;
   const requestedCapability = opts.values.capability ? capabilities.find(item => item.id === opts.values.capability) : null;
   return {
     schemaVersion: 1,
     intent,
     contract,
-    projectStateContext: projectStateContext(process.cwd()),
     projectStateMaintenance: projectStateInstructions(contract),
     capability,
     requestedCapability,
@@ -284,6 +283,22 @@ function referencedScripts() {
   return [...found].filter(rel => !deniedScripts.has(rel) && !/^(?:install|uninstall|update|rollback|bootstrap|doctor|canary)(?:[-.]|$)/i.test(path.posix.basename(rel)));
 }
 
+function bindHost(opts) {
+  const native = nativeInfo(opts);
+  if (!native.home) return;
+  const env = process.env;
+  delete env.CLAUDE_HOME;
+  delete env.CODEX_HOME;
+  env.ETRNL_HOME = native.home;
+  env.ETRNL_LIBRARY_ROOT = libraryRoot;
+  env.ETRNL_SCRIPT_ROOT = path.join(libraryRoot, 'scripts');
+  env.ETRNL_STATE_DIR = process.env.ETRNL_STATE_DIR || path.join(native.home, 'etrnl/state');
+  env.ETRNL_RUNS_DIR = process.env.ETRNL_RUNS_DIR || path.join(native.home, 'etrnl/runs');
+  env.ETRNL_ARTIFACTS_DIR = process.env.ETRNL_ARTIFACTS_DIR || process.env.ETRNL_ARTIFACT_DIR || path.join(native.home, 'etrnl/artifacts');
+  env.ETRNL_ARTIFACT_DIR = process.env.ETRNL_ARTIFACT_DIR || env.ETRNL_ARTIFACTS_DIR;
+  env[native.host === 'claude' ? 'CLAUDE_HOME' : 'CODEX_HOME'] = native.home;
+}
+
 function runScript(opts) {
   const script = safeRelative(opts.positional.shift() || '', 'script path');
   const allowed = referencedScripts();
@@ -294,19 +309,8 @@ function runScript(opts) {
   const extension = path.extname(script);
   const command = extension === '.mjs' ? process.execPath : extension === '.sh' ? 'bash' : extension === '.py' ? 'python3' : null;
   if (!command) fail(`unsupported helper type: ${extension}`);
-  const env = { ...process.env };
-  delete env.CLAUDE_HOME;
-  delete env.CODEX_HOME;
-  env.ETRNL_HOME = native.home;
-  env.ETRNL_LIBRARY_ROOT = libraryRoot;
-  env.ETRNL_SCRIPT_ROOT = path.join(libraryRoot, 'scripts');
-  env.ETRNL_STATE_DIR = process.env.ETRNL_STATE_DIR || path.join(native.home, 'etrnl/state');
-  env.ETRNL_RUNS_DIR = process.env.ETRNL_RUNS_DIR || path.join(native.home, 'etrnl/runs');
-  env.ETRNL_ARTIFACTS_DIR = process.env.ETRNL_ARTIFACTS_DIR || path.join(native.home, 'etrnl/artifacts');
-  env.ETRNL_ARTIFACT_DIR = process.env.ETRNL_ARTIFACT_DIR || env.ETRNL_ARTIFACTS_DIR;
-  env[native.host === 'claude' ? 'CLAUDE_HOME' : 'CODEX_HOME'] = native.home;
   const result = spawnSync(command, [path.join(libraryRoot, ...script.split('/')), ...opts.positional], {
-    cwd: process.cwd(), env, stdio: 'inherit', shell: false,
+    cwd: process.cwd(), env: process.env, stdio: 'inherit', shell: false,
   });
   if (result.error) fail(`could not run ${script}: ${result.error.message}`);
   process.exitCode = result.status ?? 1;
@@ -314,13 +318,17 @@ function runScript(opts) {
 
 try {
   const opts = parse(process.argv.slice(2));
+  if (['run','context','resume','review-and-resume'].includes(opts.command)) bindHost(opts);
   if (opts.command === 'inspect') output(inspect(opts));
   else if (opts.command === 'list') {
     const index = readIndex();
     output({ schemaVersion: 1, verbs: index.verbs, capabilities: installedSkills().map(item => ({ ...item, available: true, loaded: false, required: false })) });
   } else if (opts.command === 'select') output(select(opts));
   else if (opts.command === 'resume') output(resumeContinuity({cwd:process.cwd(),session:opts.values.session,fromSession:opts.values['from-session'],runId:opts.values['run-id']}));
-  else if (opts.command === 'context') output(readContinuity({cwd:process.cwd(),session:opts.values.session,request:opts.values.request || opts.positional.join(' '),featureId:opts.values.feature,statePath:opts.values['state-path']}));
+  else if (opts.command === 'context') {
+    const state = readContinuity({cwd:process.cwd(),session:opts.values.session,request:opts.values.request || opts.positional.join(' '),featureId:opts.values.feature,statePath:opts.values['state-path']});
+    output(opts.brief ? continuityPreview(state) : state);
+  }
   else if (opts.command === 'run') runScript(opts);
   else if (opts.command === 'review-and-resume') {
     const result = await reviewAndResume(opts.values); output(result);

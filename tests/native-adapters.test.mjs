@@ -52,7 +52,7 @@ test('write failure rolls back config and ownership transaction',t=>{
 });
 test('Codex registration uses native home hooks.json command schema, escaped fixture home',t=>{
  const target=fixture(t);const groups=adapterGroups('codex',target.home);
- assert.deepEqual(Object.keys(groups),['SessionStart','UserPromptSubmit','PreToolUse','PostToolUse','Stop','PreCompact','PostCompact','Interrupt','SessionEnd']);
+ assert.deepEqual(Object.keys(groups),['SessionStart','UserPromptSubmit','PreToolUse','Stop','PreCompact','PostCompact','Interrupt','SessionEnd']);
  assert.equal(groups.PreToolUse.matcher,'.*');assert.equal(groups.Interrupt.hooks[0].timeout,1);assert.match(groups.Stop.hooks[0].command,/'\\''/);
 });
 test('rollback restores prior registration while retaining unrelated current config',async t=>{

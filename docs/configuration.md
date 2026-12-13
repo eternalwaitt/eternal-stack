@@ -79,20 +79,16 @@ The controls in this section configure the alternative hook-based profiles and s
 
 Codex spawn model and reasoning effort:
 
-A `spawn_agent` call that omits `model` inherits the parent thread’s model. When you want to choose a different model or reasoning effort for a lane, pass it explicitly. `scripts/lib/codex-model-routing.mjs` is the one place the slug map lives; skills, packets, and the deep-audit lane registry resolve through it rather than restating slugs.
+New packets use `codexModel: "inherit"`. Omit the model argument when dispatching these packets. The lane resolver omits it automatically. Routing tiers still express effort. Host permissions and delegation instructions take precedence.
 
-`resolveCodexModel({ modelTier, codexModel, codexReasoningEffort, modelTierJustification })` returns a `{ model, reasoningEffort }` pair:
+For an explicit model, supply a comma-separated inventory confirmed on that host in `ETRNL_CODEX_AVAILABLE_MODELS`. Select from it with the packet or `ETRNL_CODEX_MODEL_FAST`, `ETRNL_CODEX_MODEL_STANDARD` or `ETRNL_CODEX_MODEL_TOP`. Unlisted choices fail before dispatch. Refresh the inventory when account or host availability changes. Existing explicit packets need a confirmed match or regeneration. Historical Sol escalation still requires justification.
 
-| Packet `modelTier` | Model | Reasoning effort | Typical lane |
-| --- | --- | --- | --- |
-| `fast` | `gpt-5.6-luna` | `low` | Read-only scout, reviewer, consumer trace, test lane |
-| `standard` | `gpt-5.6-terra` | `medium` | Implementer with a write scope |
-| `top` | `gpt-5.6-terra` | `high` | Schema, auth, money, migration, or install work |
+Optional controls
 
-- Precedence is packet `codexModel`/`codexReasoningEffort`, then `ETRNL_CODEX_MODEL_<TIER>` (`ETRNL_CODEX_MODEL_FAST`, `ETRNL_CODEX_MODEL_STANDARD`, `ETRNL_CODEX_MODEL_TOP`), then the static tier map above. There is no silent inherit at any step: an unknown tier, an unknown slug, or `codexReasoningEffort` without `codexModel` throws.
-- `gpt-5.6-sol` resolves only when `modelTierJustification` names an integration-owner or adversarial escalation. Every other Sol request throws, including one supplied through the environment override.
-- `node scripts/agent-task-packet-check.mjs` errors — not warns — when a write packet omits `codexModel`. Generate a starting packet with `--template read-only`, `--template write`, or `--template mini`; read-only templates emit `gpt-5.6-luna` and write templates emit `gpt-5.6-terra`.
-- Deep-audit fan-out is routed the same way. Every lane in `scripts/lib/deep-audit-categories.mjs` declares a `modelTier` that is validated when the registry loads, and `resolveLaneDispatch(lane)` / `categoryLaneDispatch(categoryId)` return the resolved model and effort for a lane spawn. The eleven `ui-ux-product` and `performance` lanes currently resolve to seven at `gpt-5.6-terra`/medium and four at `gpt-5.6-luna`/low, with none inheriting.
+- `ETRNL_ENFORCE_CLI_STYLE=1` restores legacy CLI and pipe restrictions.
+- `ETRNL_EMAIL_TRIAGE=1` enables the organization-specific email workflow in that project environment. Outbound approval remains required everywhere.
+- `ETRNL_LEGACY_EXECUTE=1` enables the older agent chain only for pre-contract execution. Otherwise recover the missing contract before claiming managed completion.
+- `ETRNL_DOCTOR_HOST_RUNTIME=1` includes local workflow diagnostics. Strict runtime mode also opts in. Source diagnostics otherwise use isolated workflow roots.
 - `ETRNL_EXECUTE_HOST` selects the legacy execute profile used by pre-contract sessions: `codex` uses the older Codex lane limits, `claude` uses the Claude path, and leaving it unset auto-detects Codex. A stored workflow contract controls budgets for contract-backed runs.
 - Progress reporting drops rolling hour ETAs, wall-clock finish times, and elapsed-time percentages on every host. User-facing status comes from `node scripts/execution-ledger.mjs history --gates [--plan <path>] [--json]`, which reports `tasks=<done>/<total>`, `phase`, `phaseStatus`, `workstream`, `uatGate`, and `uatOpenFindings`, then `planStatus`, `nextGate`, and `nextGatePhase`. Without `--plan` it reports `planStatus=not-provided` and still exits 0.
 

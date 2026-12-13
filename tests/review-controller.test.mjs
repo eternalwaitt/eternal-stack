@@ -194,7 +194,7 @@ test('review prompt receives latest applicable failures without reusing stale or
  const changedCommand=applicableVerificationEvidence({checks:[base,{...base,commandDigest:'new-command',status:'failed',exitCode:1}]},'current');assert.equal(changedCommand.evidence.length,1);assert.equal(changedCommand.evidence[0].status,'failed');
  let value=applicableVerificationEvidence({checks:[base,{...base,status:'failed',exitCode:1}]},'current');assert.equal(value.evidence.length,1);assert.equal(value.evidence[0].status,'failed');
  value=applicableVerificationEvidence({checks:[base,{...base,treeHash:'different'}]},'current');assert.equal(value.evidence.length,0);
- value=applicableVerificationEvidence({checks:[{...base,argv:['x'.repeat(70000)]}]},'current');assert.equal(value.omitted,true);assert.match(value.reason,/inspect ledger/);
+ value=applicableVerificationEvidence({checks:[{...base,name:'x'.repeat(70000)}]},'current');assert.equal(value.omitted,true);assert.match(value.reason,/inspect ledger/);
 });
 function publicControllerFixture(t) {
  const f=fixture(t);f.env.CODEX_THREAD_ID=session;

@@ -19,7 +19,7 @@ For an already installed optional profile, register one host with `node scripts/
 | SessionStart | Bounded existing task/state context, historical checkpoint decisions/blockers/next work/budgets and scoped project observations | Context injection guides reconciliation; it does not select a task or prove maintenance. |
 | UserPromptSubmit | Read-only request matching; ambiguous matches surfaced | The agent explicitly chooses an owned task and canonical scope/risk contract. |
 | PreToolUse | Bounded relevant lessons before shell, file mutation and remote-function boundaries | Advisory context, never a permission decision. Read-only local tools bypass continuity I/O. |
-| PostToolUse | Existing owned ledger checkpoint after covered tools | Preserves reported/captured evidence; a tool result is not invented check evidence. |
+| PostToolUse | No new registration | Earlier registrations return without writing. Checkpoints run at lifecycle boundaries. |
 | Stop | Canonical completion inspection; incomplete task requests repair only after durable retry reservation | Supported block decision requests another turn. Exhausted budget surfaces a blocker. Missing ledger and adapter availability errors remain advisory. A bound live controller resume checkpoints and yields to its outer finalizer without consuming another retry. |
 | Compaction | Existing checkpoint; compact SessionStart supplies continuation context | Codex Pre/PostCompact output is ignored; JSON checkpoint effects do not guarantee a complete handoff. |
 | Interruption/end | Codex Interrupt, both SessionEnd, Claude StopFailure checkpoint an owned run | Advisory, bounded callback. Claude has no equivalent generic Interrupt here; no crash callback promise. |

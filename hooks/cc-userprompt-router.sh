@@ -445,7 +445,7 @@ if [[ "$prompt_lower" =~ auto[[:space:]-]?plan|autoplan|run[[:space:]]+all[[:spa
   record_skill "etrnl-dev-autoplan"
   notes+=("Use etrnl-dev-autoplan: run the automated plan review gauntlet and write decisions back to the plan artifact.")
 fi
-if [[ "$prompt_lower" =~ /email-triage|email[[:space:]-]+triage ]]; then
+if [[ "${ETRNL_EMAIL_TRIAGE:-0}" == 1 && "$prompt_lower" =~ /email-triage|email[[:space:]-]+triage ]]; then
   record_skill "email-triage"
   email_triage_account=""
   if [[ "$prompt_lower" =~ /email-triage[[:space:]]+([a-z0-9_-]+) ]]; then

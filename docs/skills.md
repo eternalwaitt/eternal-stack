@@ -14,6 +14,8 @@ A capability being installed does not mean it was loaded or must be run. Core in
 
 ## Workflow selection
 
+For focused questions and small diff reviews, go straight to source. Use `context --brief` for recovery and `select --brief` for compact workflow selection. Check arguments are withheld from receipts. Use descriptive non-sensitive check names.
+
 The router uses five user-facing outcomes: Build, Fix, Explain, Review, and Ship. These are orientation words, not a command grammar. It resolves explicit intent, impact scope, and consequence risk using the canonical implementation in `scripts/lib/workflow-contract.mjs`; it does not infer axes from keywords or file counts.
 
 For a new app or feature, users can describe the goal in everyday language. The router guidance asks the assistant to translate it into a practical user journey, recommend sensible reversible defaults, clarify only consequential unknowns, preserve the accepted scope, and check the actual journey where the environment allows. Explanations should fit the user's familiarity. Brainstorming is optional and does not add an approval gate to already authorized implementation.
@@ -26,7 +28,7 @@ Ledger-backed check freshness uses a Git worktree hash. Initialize version contr
 
 ## Durable project state
 
-Use one project-owned overview for current scope, features, pending work and curated lessons. The router reads it at startup and maintains it during authorized implementation; the canonical contract selects acknowledgement requirements and the ledger supplies bounded generated evidence. See [Project state](project-state.md) for document selection, update ordering and the distinction between native guidance and deterministic helper completion checks.
+Use one project-owned overview for current scope, features, pending work and curated lessons. The router consults relevant entries when needed and maintains it during authorized implementation; the canonical contract selects acknowledgement requirements and the ledger supplies bounded generated evidence. See [Project state](project-state.md) for document selection, update ordering and the distinction between native guidance and deterministic helper completion checks.
 
 ## Maintained capabilities
 

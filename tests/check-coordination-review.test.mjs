@@ -14,7 +14,7 @@ function fixture(t) {
   const env = { ...process.env, ETRNL_RUNS_DIR: path.join(root, 'runs') };
   for (const args of [['init', '-q'], ['add', '.'], ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture']]) assert.equal(spawnSync('git', args, { cwd, env }).status, 0);
   const contract = path.join(root, 'contract.json');
-  fs.writeFileSync(contract, JSON.stringify(resolveWorkflowContract({ version: 1, intent: 'build', scope: 'contained', risk: 'low' })));
+  fs.writeFileSync(contract, JSON.stringify(resolveWorkflowContract({ version: 1, intent: 'build', scope: 'contained', risk: 'low', workKind: 'substantive' })));
   const run = (...args) => spawnSync(process.execPath, [cli, ...args], { cwd, env, encoding: 'utf8', timeout: 10000 });
   const init = run('init', '--session', 'review', '--cwd', cwd, '--workflow-contract', contract);
   assert.equal(init.status, 0, init.stderr);
