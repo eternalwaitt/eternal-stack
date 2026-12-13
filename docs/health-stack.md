@@ -1,6 +1,6 @@
 # Health Stack
 
-Version v0.13.0 adds standalone Upgrade Deps to the Core and continuity source published in v0.12.0. Release publication does not certify live host parity; follow [release verification](RELEASING.md) for future meaningful shipments.
+Version v0.14.0 adds scoped host recovery, compact routing and an authentication audit check. Version v0.13.0 adds standalone Upgrade Deps to the Core and continuity source published in v0.12.0. Release publication does not certify live host parity; follow [release verification](RELEASING.md) for future meaningful shipments.
 
 ## Portable core verification
 

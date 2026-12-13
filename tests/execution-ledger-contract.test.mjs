@@ -82,7 +82,7 @@ function fixture(t, contract) {
 }
 
 test("caller-recorded passed status is visibly self-reported and cannot satisfy a mechanical gate", (t) => {
-  const f = fixture(t, resolveWorkflowContract({ version: 1, intent: "build", scope: "contained", risk: "low" }));
+  const f = fixture(t, resolveWorkflowContract({ version: 1, intent: "build", scope: "contained", risk: "low", workKind: "substantive" }));
   const manual = f.run("record-check", "--session", "contract-test", "--name", "tests", "--command", "tests passed", "--status", "passed");
   assert.equal(manual.status, 0, manual.stderr);
   assert.equal(f.ledger().checks[0].evidenceKind, "self-reported");
@@ -92,12 +92,14 @@ test("caller-recorded passed status is visibly self-reported and cannot satisfy 
 });
 
 test("run-check captures real argv, exit status and output digest; a direct quick path completes", (t) => {
-  const f = fixture(t, resolveWorkflowContract({ version: 1, intent: "fix", scope: "contained", risk: "low" }));
+  const f = fixture(t, resolveWorkflowContract({ version: 1, intent: "fix", scope: "contained", risk: "low", workKind: "substantive" }));
   const check = f.run("run-check", "--session", "contract-test", "--name", "smoke", "--", process.execPath, "-e", "process.stdout.write('ok')");
   assert.equal(check.status, 0, check.stderr);
   const row = f.ledger().checks[0];
   assert.equal(row.evidenceKind, "command-run");
-  assert.deepEqual(row.argv.slice(1), ["-e", "process.stdout.write('ok')"]);
+  assert.deepEqual(row.argv, [path.basename(process.execPath)]);
+  assert.equal(row.argumentCount, 2);
+  assert.doesNotMatch(JSON.stringify(row), /process.stdout.write/);
   assert.equal(row.exitCode, 0);
   assert.match(row.commandDigest, /^[a-f0-9]{64}$/);
   assert.match(row.outputDigest, /^[a-f0-9]{64}$/);
@@ -118,7 +120,7 @@ test("run-check captures real argv, exit status and output digest; a direct quic
 });
 
 test("failing command is captured as failed and does not claim completion", (t) => {
-  const f = fixture(t, resolveWorkflowContract({ version: 1, intent: "build", scope: "contained", risk: "low" }));
+  const f = fixture(t, resolveWorkflowContract({ version: 1, intent: "build", scope: "contained", risk: "low", workKind: "substantive" }));
   const check = f.run("run-check", "--session", "contract-test", "--name", "failing", "--", process.execPath, "-e", "process.stderr.write('no'); process.exit(7)");
   assert.equal(check.status, 1);
   const row = f.ledger().checks[0];
@@ -132,7 +134,7 @@ test("failing command is captured as failed and does not claim completion", (t) 
 
 test("verification budget exhaustion stops before launching another attempt", (t) => {
   const contract = resolveWorkflowContract({
-    version: 1, intent: "build", scope: "contained", risk: "low",
+    version: 1, intent: "build", scope: "contained", risk: "low", workKind: "substantive",
     authorizedBudget: { maxVerificationAttempts: 1, maxRetries: 0 },
   });
   const f = fixture(t, contract);
@@ -215,7 +217,7 @@ test("contract-backed spawns require identity and bypass legacy plan registry an
 });
 
 test("run-check timeout kills a hung command and records a failed receipt", (t) => {
-  const f = fixture(t, resolveWorkflowContract({ version: 1, intent: "build", scope: "contained", risk: "low" }));
+  const f = fixture(t, resolveWorkflowContract({ version: 1, intent: "build", scope: "contained", risk: "low", workKind: "substantive" }));
   const timed = f.run("run-check", "--session", "contract-test", "--name", "hang", "--timeout-ms", "100", "--", process.execPath, "-e", "setTimeout(() => {}, 10000)");
   assert.equal(timed.status, 1);
   const receipt = f.ledger().checks[0];
@@ -225,7 +227,7 @@ test("run-check timeout kills a hung command and records a failed receipt", (t) 
 });
 
 test("run-check parent SIGTERM kills the command process group and records interruption", async (t) => {
-  const f = fixture(t, resolveWorkflowContract({ version: 1, intent: "build", scope: "contained", risk: "low" }));
+  const f = fixture(t, resolveWorkflowContract({ version: 1, intent: "build", scope: "contained", risk: "low", workKind: "substantive" }));
   const marker = path.join(f.root, "descendant-signal.txt");
   const pidFile = path.join(f.root, "descendant.pid");
   const descendantCode = [
@@ -296,7 +298,7 @@ test("high-risk structured work without packet requirements needs one independen
 });
 
 test("latest captured gate supports red-to-green and rejects a later self-reported pass", (t) => {
-  const f = fixture(t, resolveWorkflowContract({ version: 1, intent: "build", scope: "contained", risk: "low" }));
+  const f = fixture(t, resolveWorkflowContract({ version: 1, intent: "build", scope: "contained", risk: "low", workKind: "substantive" }));
   const red = f.run("run-check", "--session", "contract-test", "--name", "tests", "--", process.execPath, "-e", "process.exit(1)");
   assert.equal(red.status, 1);
   const green = f.run("run-check", "--session", "contract-test", "--name", "tests", "--", process.execPath, "-e", "process.exit(0)");
@@ -310,7 +312,7 @@ test("latest captured gate supports red-to-green and rejects a later self-report
 });
 
 test("a passing receipt becomes stale after edits and a fresh rerun restores completion", (t) => {
-  const f = fixture(t, resolveWorkflowContract({ version: 1, intent: "build", scope: "contained", risk: "low" }));
+  const f = fixture(t, resolveWorkflowContract({ version: 1, intent: "build", scope: "contained", risk: "low", workKind: "substantive" }));
   const check = () => f.run("run-check", "--session", "contract-test", "--name", "smoke", "--", process.execPath, "-e", "process.exit(0)");
   assert.equal(check().status, 0);
   writeFileSync(path.join(f.root, "project", "src-new.js"), "export const changed = true;\n");
@@ -356,7 +358,7 @@ test("companion helper-run captures checks under the selected Codex home", (t) =
   initGit(project);
   const hostHome = path.join(temp, "codex-home");
   const contractFile = path.join(temp, "workflow.json");
-  writeFileSync(contractFile, JSON.stringify(resolveWorkflowContract({ version: 1, intent: "build", scope: "contained", risk: "low" })));
+  writeFileSync(contractFile, JSON.stringify(resolveWorkflowContract({ version: 1, intent: "build", scope: "contained", risk: "low", workKind: "substantive" })));
   const companion = fileURLToPath(new URL("../scripts/companion.mjs", import.meta.url));
   const hostEnv = { ...process.env };
   // The companion honors explicit ETRNL_* overrides. Remove the doctor suite's
@@ -408,4 +410,16 @@ test("review recording rejects self-attestation without spending a review attemp
   assert.equal(JSON.parse(f.run("workflow-state", "--session", "contract-test").stdout).contractReviewEvidence[0].independent, true);
   writeFileSync(path.join(f.root, "review-output.json"), "tampered");
   assert.equal(JSON.parse(f.run("workflow-state", "--session", "contract-test").stdout).contractReviewEvidence[0].independent, false);
+});
+
+test('green rechecks consume attempts only and sensitive arguments never persist', t => {
+  const f=fixture(t,resolveWorkflowContract({version:1,intent:'build',scope:'contained',risk:'low',workKind:'substantive'}));
+  const run=(...args)=>f.run('run-check','--session','contract-test','--name','test','--',process.execPath,'-e','process.exit(0)','--',...args);
+  assert.equal(run('--token=synthetic-secret').status,2);
+  assert.equal(run('private-marker').status,0);
+  assert.equal(run('private-marker').status,0);
+  const ledger=f.ledger();
+  assert.equal(ledger.workflowBudgetUsage.verificationAttempts,2);
+  assert.equal(ledger.workflowBudgetUsage.retries,0);
+  assert.doesNotMatch(JSON.stringify(ledger),/private-marker|synthetic-secret/);
 });

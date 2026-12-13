@@ -104,6 +104,15 @@ function applyBudget(budget, authorizedBudget, budgetCap) {
   return capped;
 }
 
+export function resolveWorkflowOptions(values) {
+  const json = key => values[key] === undefined ? undefined : JSON.parse(values[key]);
+  return resolveWorkflowContract({
+    version: WORKFLOW_CONTRACT_VERSION, intent: values.intent, scope: values.scope,
+    risk: values.risk, workKind: values['work-kind'],
+    budgetCap: json('budget-cap'), authorizedBudget: json('authorized-budget'),
+  });
+}
+
 export function resolveWorkflowContract(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) fail("input must be an object");
   if (input.version !== WORKFLOW_CONTRACT_VERSION) fail(`version must be ${WORKFLOW_CONTRACT_VERSION}`);
@@ -112,11 +121,14 @@ export function resolveWorkflowContract(input) {
   validateAxis("risk", input.risk, RISKS);
 
   const mode = baseMode(input);
+  // Existing explicitly managed direct ledgers keep their acknowledgement
+  // contract. Fresh native work never needs a ledger to complete.
+  const workKind = input.workKind ?? (mode === "direct" ? "native" : "substantive");
   const program = mode === "program";
   const readOnly = mode === "readOnly";
   const requirements = {
-    projectState: requiresProjectState({ mode, workKind: input.workKind || "substantive", effects: readOnly ? "read-only" : "repository-write" }),
-    taskRecord: program || mode === "structured",
+    projectState: requiresProjectState({ mode, workKind, effects: readOnly ? "read-only" : "repository-write" }),
+    taskRecord: program || mode === "structured" || (mode === "direct" && workKind === "substantive"),
     planPhases: program,
     packet: program,
     mechanicalVerification: !readOnly,
@@ -126,7 +138,7 @@ export function resolveWorkflowContract(input) {
   const budget = applyBudget(baseBudget(mode, input.risk, input.scope), input.authorizedBudget, input.budgetCap);
   const contract = {
     version: WORKFLOW_CONTRACT_VERSION,
-    workKind: input.workKind || "substantive",
+    workKind,
     intent: input.intent,
     scope: input.scope,
     risk: input.risk,
@@ -154,7 +166,8 @@ export function validateWorkflowContract(contract) {
   validateAxis("risk", contract.risk, RISKS);
   validateAxis("mode", contract.mode, MODES);
 
-  if (contract.workKind !== undefined && !["substantive", "trivial"].includes(contract.workKind)) fail("workKind must be substantive or trivial");
+  if (contract.workKind !== undefined && !["substantive", "trivial", "native"].includes(contract.workKind)) fail("workKind must be native, substantive or trivial");
+  if (contract.workKind === "native" && contract.mode !== "direct") fail("native work must be direct");
   if (contract.workKind === "trivial" && contract.mode !== "direct" && contract.mode !== "readOnly") fail("trivial work must be contained, low-risk direct work");
   const expectedMode = baseMode(contract);
   if (contract.mode !== expectedMode) fail(`mode must be ${expectedMode} for the supplied intent/scope/risk`);
@@ -168,8 +181,10 @@ export function validateWorkflowContract(contract) {
   if (requirements.projectState !== undefined && requirements.projectState !== requiresProjectState(contract)) fail('requirements.projectState does not match the canonical workflow');
   const readOnly = contract.mode === "readOnly";
   const program = contract.mode === "program";
+  // Older managed direct contracts did not mark taskRecord even though an
+  // acknowledgement requires an owned task. Keep those persisted runs readable.
   const expectedRequirements = {
-    taskRecord: program || contract.mode === "structured",
+    taskRecord: program || contract.mode === "structured" || (contract.mode === "direct" && contract.workKind === "substantive"),
     planPhases: program,
     packet: program,
     mechanicalVerification: !readOnly,
@@ -177,6 +192,7 @@ export function validateWorkflowContract(contract) {
     tddEvidence: !readOnly && contract.intent === "fix" && contract.mode !== "direct",
   };
   for (const field of REQUIREMENT_FIELDS) {
+    if (field === 'taskRecord' && contract.mode === 'direct' && contract.workKind === 'substantive' && !requirements.taskRecord) continue;
     if (requirements[field] !== expectedRequirements[field]) {
       fail(`requirements.${field} does not match the resolved workflow`);
     }
@@ -239,7 +255,7 @@ export function admitBudgetAction(contract, usage, action) {
   const usageByBudget = {
     maxWorkers: "workers",
     maxConcurrentWorkers: "concurrentWorkers",
-    maxReviews: "reviewWorkers",
+    maxReviews: "reviews",
     maxRetries: "retries",
     maxVerificationAttempts: "verificationAttempts",
   };
@@ -247,10 +263,11 @@ export function admitBudgetAction(contract, usage, action) {
     field,
     Math.max(0, contract.budget[field] - (usage[usageByBudget[field]] ?? 0)),
   ]));
+  remaining.reviewerDispatches = Math.max(0, contract.budget.maxReviews - (usage.reviewWorkers ?? 0));
   return { allowed: reason === "", reason: reason || null, remaining };
 }
 
-// Substantive repository changes maintain durable authored state. Tiny direct and
+// Managed repository changes maintain durable authored state. Native direct and
 // read-only work avoid mandatory bootstrap; existing state is still refreshed by
 // repository-write helpers. Kept canonical alongside the workflow requirements.
 export function requiresProjectState(contract) {
@@ -261,9 +278,15 @@ export function projectStateInstructions(contract) {
   return {
     required: requiresProjectState(contract),
     document: 'PROJECT_STATE.md or explicitly bound existing canonical state document',
-    order: requiresProjectState(contract) ? ['read current project state, scoped lessons and owned unresolved work', 'reconcile request, feature identity and current evidence before choosing work', 'maintain authored features, pending items and confirmed lessons', 'record-state --outcome TEXT --pending TEXT --learning updated|none', 'run required checks', 'request required review', 'check-stop'] : ['read existing state as context; do not bootstrap or require acknowledgement for this workflow'],
+    order: requiresProjectState(contract) ? [
+      'read current project state and reconcile relevant facts',
+      'bind the owned task and read-state before maintenance',
+      'maintain affected features, pending items and confirmed lessons',
+      'record-state --outcome TEXT --pending TEXT --learning updated|none',
+      'run required checks', ...(contract.requirements.independentReview ? ['request required review'] : []), 'check-stop',
+    ] : ['update relevant existing facts only on authorized writes; no bootstrap or acknowledgement'],
     command: 'execution-ledger',
     contextCommand: 'project-state',
-    note: 'Task maintenance is author-reported; generated counts do not establish feature readiness. Tiny direct and read-only work do not bootstrap a document; repository-write helpers refresh existing state.',
+    note: 'Task maintenance is author-reported; generated counts do not establish feature readiness. Native direct, trivial and read-only work do not bootstrap a document; repository-write helpers refresh existing state.',
   };
 }

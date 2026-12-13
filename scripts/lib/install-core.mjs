@@ -179,7 +179,7 @@ export function dependencyFiles(initial, sourceRoot = root) {
 function portableAssets(hostHome) {
   const skillFilesList = skillFiles();
   const helperPaths = referencedHelperPaths(skillFilesList);
-  const all = new Set(skillFilesList);
+  const all = new Set([...skillFilesList, 'docs/project-state.md']);
   for (const rel of walkFiles(root, 'agents')) all.add(rel);
   for (const rel of walkFiles(root, 'schemas')) all.add(rel);
   for (const rel of walkFiles(root, 'rules')) all.add(rel);

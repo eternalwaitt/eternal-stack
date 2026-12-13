@@ -186,7 +186,10 @@ cat >"$CLAUDE_HOME/settings.json" <<'JSON'
   }
 }
 JSON
-"$ROOT/scripts/install.sh" >/dev/null
+printf '%s\n' 'Keep personal project guidance' >"$CODEX_HOME/AGENTS.md"
+ETRNL_INSTALL_STARTUP=0 "$ROOT/scripts/install.sh" >/dev/null
+assert_contains "existing Codex base remains effective" "$(cat "$CODEX_HOME/AGENTS.md")" "Keep personal project guidance"
+assert_no_file "optional install never shadows Codex instructions" "$CODEX_HOME/AGENTS.override.md"
 
 for host in claude codex; do
   if [[ "$host" == "claude" ]]; then home="$CLAUDE_HOME"; else home="$CODEX_HOME"; fi

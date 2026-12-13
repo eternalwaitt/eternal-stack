@@ -870,7 +870,8 @@ run_parallel_scripts_fixture_checks() {
   fi
   if [[ -f "$ROOT/templates/stack-profile.core.json" && -f "$ROOT/templates/stack-profile.full.json" ]]; then
     wait_for_doctor_job_slot "$DOCTOR_JOBS"
-    if [[ -f "$ROOT/tests/core-install.test.mjs" ]]; then
+    # The node suite already discovers core-install.test.mjs in a source checkout.
+    if [[ ! -x "$ROOT/tests/run-node-tests.sh" && -f "$ROOT/tests/core-install.test.mjs" ]]; then
       queue_async_command "scripts-core-install" "portable core install tests" "portable core install tests failed" node --test "$ROOT/tests/core-install.test.mjs"
     fi
     queue_async_command "scripts-stack-profile-orchestrated" "orchestrated stack profile valid" "orchestrated stack profile invalid" node "$ROOT/scripts/stack-profile-check.mjs" "$ROOT/templates/stack-profile.orchestrated.json"
@@ -1255,8 +1256,17 @@ fi
 
 if doctor_group_enabled scripts; then
   doctor_note_group scripts
-  runs_dir="${ETRNL_RUNS_DIR:-${CLAUDE_HOME:-$HOME/.claude}/etrnl/runs}"
-artifact_dir="${ETRNL_ARTIFACTS_DIR:-${CLAUDE_HOME:-$HOME/.claude}/etrnl/artifacts}"
+  workflow_state_dir="${ETRNL_STATE_DIR:-${CLAUDE_HOME:-$HOME/.claude}/etrnl/state}"
+  if [[ "${ETRNL_DOCTOR_STRICT_RUNTIME:-0}" == 1 || "${ETRNL_DOCTOR_HOST_RUNTIME:-0}" == 1 ]]; then
+    runs_dir="${ETRNL_RUNS_DIR:-${CLAUDE_HOME:-$HOME/.claude}/etrnl/runs}"
+    artifact_dir="${ETRNL_ARTIFACTS_DIR:-${CLAUDE_HOME:-$HOME/.claude}/etrnl/artifacts}"
+  else
+    runs_dir="$DOCTOR_RESULT_DIR/runtime/runs"
+    artifact_dir="$DOCTOR_RESULT_DIR/runtime/artifacts"
+    workflow_state_dir="$DOCTOR_RESULT_DIR/runtime/state"
+    mkdir -p "$runs_dir" "$artifact_dir"
+    ok "workflow diagnostics isolated from host history"
+  fi
 if [[ -d "$runs_dir" ]]; then
   ok "workflow ledger directory present"
 else
@@ -1268,22 +1278,19 @@ else
   ok "workflow artifact directory not created yet"
 fi
 if [[ -f "$ROOT/scripts/workflow-health.mjs" ]]; then
-  if workflow_health="$(ETRNL_RUNS_DIR="$runs_dir" ETRNL_ARTIFACTS_DIR="$artifact_dir" node "$ROOT/scripts/workflow-health.mjs" 2>&1)"; then
+  if workflow_health="$(ETRNL_STATE_DIR="$workflow_state_dir" ETRNL_RUNS_DIR="$runs_dir" ETRNL_ARTIFACTS_DIR="$artifact_dir" node "$ROOT/scripts/workflow-health.mjs" 2>&1)"; then
     ok "workflow health summary available"
-    while IFS= read -r line; do
-      [[ -n "$line" ]] && ok "workflow health: $line"
-    done <<<"$workflow_health"
   else
-    fail "workflow health summary failed: $workflow_health"
+    fail "workflow health summary failed (inspect workflow-health locally)"
   fi
   workflow_doctor_args=(doctor --json)
   if [[ "${ETRNL_DOCTOR_STRICT_RUNTIME:-0}" == "1" ]]; then
     workflow_doctor_args+=(--strict)
   fi
-  if workflow_doctor="$(ETRNL_RUNS_DIR="$runs_dir" ETRNL_ARTIFACTS_DIR="$artifact_dir" node "$ROOT/scripts/workflow-health.mjs" "${workflow_doctor_args[@]}" 2>&1)"; then
+  if workflow_doctor="$(ETRNL_STATE_DIR="$workflow_state_dir" ETRNL_RUNS_DIR="$runs_dir" ETRNL_ARTIFACTS_DIR="$artifact_dir" node "$ROOT/scripts/workflow-health.mjs" "${workflow_doctor_args[@]}" 2>&1)"; then
     ok "workflow runtime doctor available"
   else
-    fail "workflow runtime doctor failed: $workflow_doctor"
+    fail "workflow runtime doctor failed (inspect workflow-health doctor locally)"
   fi
   if jq -e . >/dev/null 2>&1 <<<"$workflow_doctor"; then
     runtime_findings_count="$(jq -r '.runtimeFindings | length' <<<"$workflow_doctor")"

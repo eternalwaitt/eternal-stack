@@ -51,7 +51,11 @@ if violation="$(cc_evidence_discipline_violation "$message")"; then
     python3 "$SCRIPT_DIR/cc-hindsight-lesson.py" >/dev/null 2>&1 &
     disown || true
   fi
-  cc_json_block "$violation"
+  if [[ "$violation" == Evidence-before-agreement* ]]; then
+    cc_json_allow_context "PostToolUse" "$violation"
+  else
+    cc_json_block "$violation"
+  fi
   exit 0
 fi
 

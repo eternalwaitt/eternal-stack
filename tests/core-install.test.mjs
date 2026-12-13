@@ -288,3 +288,38 @@ test('portable library closure resolves SCRIPT_DIR shell dependencies exactly on
   assert.ok(files.has('scripts/lib/env.sh'));
   assert.ok(!files.has('scripts/scripts/lib/env.sh'));
 });
+
+test('installed context and explicit resume isolate both homes without root overrides', t => {
+  const {dir,claude,codex,run} = fixture(t);
+  const installed = run();
+  assert.equal(installed.status, 0, installed.stderr);
+  const cwd = path.join(dir,'project');
+  fs.mkdirSync(cwd);
+  assert.equal(spawnSync('git',['init','-q'],{cwd}).status,0);
+  const env = {...withoutEtrnlOverrides(), HOME:dir, CLAUDE_HOME:claude, CODEX_HOME:codex};
+  const call = (home,...args) => spawnSync(process.execPath,[helper(home),...args],{cwd,env,encoding:'utf8'});
+  const contract = path.join(dir,'contract.json');
+  for (const home of [claude,codex]) {
+    assert.ok(fs.existsSync(path.join(home,'etrnl/library/docs/project-state.md')));
+    const select = (...args) => call(home,'select','--intent','build','--scope','coupled','--risk','low',...args);
+    assert.notEqual(select('--authorized-budget','false').status,0);
+    fs.writeFileSync(contract,JSON.stringify(readOutput(select('--brief')).contract));
+    const ledger = (...args) => call(home,'run','scripts/execution-ledger.mjs','--',...args);
+    const init = ledger('init','--session','same','--workflow-contract',contract);
+    assert.equal(init.status,0,init.stderr);
+    const task = ledger('set-task','--session','same','--task',path.basename(home),'--status','in_progress');
+    assert.equal(task.status,0,task.stderr);
+  }
+  for (const home of [claude,codex]) {
+    const context = session => readOutput(call(home,'context','--brief','--session',session));
+    assert.equal(context('same').tasks[0].id,path.basename(home));
+    fs.writeFileSync(path.join(home,'etrnl/runs/broken.json'),'{');
+    const preview = context('fresh');
+    assert.ok(preview.warnings.includes('unreadable-run-history'));
+    assert.equal(preview.candidates,1);
+    const result = readOutput(call(home,'resume','--session','fresh','--from-session','same','--run-id',preview.selectedRecovery.runId));
+    assert.equal(result.resumed,true);
+    assert.equal(context('fresh').tasks[0].id,path.basename(home));
+    assert.equal(context('same').ledgerFound,false);
+  }
+});

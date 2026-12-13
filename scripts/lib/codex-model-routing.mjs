@@ -1,12 +1,13 @@
-// Re-verify slug map against the live model list on model upgrades.
+// "inherit" is packet metadata. Dispatch omits the model parameter.
 export const MODEL_TIERS = new Set(["fast", "standard", "top"]);
-export const CODEX_MODELS = new Set(["gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"]);
+export const CODEX_MODELS = new Set(["inherit", ...(process.env.ETRNL_CODEX_AVAILABLE_MODELS || "")
+  .split(",").map(value => value.trim()).filter(value => /^[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,127}$/.test(value))]);
 export const REASONING_EFFORTS = new Set(["low", "medium", "high"]);
 
 const TIER_DEFAULTS = {
-  fast: { model: "gpt-5.6-luna", reasoningEffort: "low" },
-  standard: { model: "gpt-5.6-terra", reasoningEffort: "medium" },
-  top: { model: "gpt-5.6-terra", reasoningEffort: "high" },
+  fast: { model: "inherit", reasoningEffort: "low" },
+  standard: { model: "inherit", reasoningEffort: "medium" },
+  top: { model: "inherit", reasoningEffort: "high" },
 };
 
 // The escalation model is named once so a routing change moves every consumer
@@ -28,7 +29,7 @@ export function allowsSolEscalation(modelTierJustification) {
 
 function assertKnownModel(model, source) {
   if (!CODEX_MODELS.has(model)) {
-    throw new Error(`${source}: unknown codex model ${JSON.stringify(model)}`);
+    throw new Error(`${source}: unknown codex model (check ETRNL_CODEX_AVAILABLE_MODELS) ${JSON.stringify(model)}`);
   }
 }
 

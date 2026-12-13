@@ -18,12 +18,12 @@ function fixture(t) {
  const old={};for(const key of ['ETRNL_RUNS_DIR','ETRNL_ARTIFACTS_DIR','ETRNL_STATE_DIR','ETRNL_RETRO_LESSONS','ETRNL_BUGLOG']){old[key]=process.env[key];process.env[key]=path.join(root,key);}
  t.after(()=>{for(const [key,value]of Object.entries(old)){if(value===undefined)delete process.env[key];else process.env[key]=value;}fs.rmSync(root,{recursive:true,force:true});});
  const run=(...args)=>spawnSync(process.execPath,[cli,...args],{cwd,env:process.env,encoding:'utf8',timeout:15000});
- const contract=path.join(root,'contract.json');fs.writeFileSync(contract,JSON.stringify(resolveWorkflowContract({version:1,intent:'build',scope:'contained',risk:'low'})));
+ const contract=path.join(root,'contract.json');fs.writeFileSync(contract,JSON.stringify(resolveWorkflowContract({version:1,intent:'build',scope:'contained',risk:'low',workKind:'substantive'})));
  const init=(session='one',extra=[])=>{const r=run('init','--session',session,'--cwd',cwd,'--workflow-contract',contract,...extra);assert.equal(r.status,0,r.stderr);return r.stdout.trim();};
  return {root,cwd,git,run,init,read:file=>JSON.parse(fs.readFileSync(file,'utf8'))};
 }
 test('new substantive direct workflows require continuity, trivial and read-only remain light',()=>{
- assert.equal(requiresProjectState(resolveWorkflowContract({version:1,intent:'build',scope:'contained',risk:'low'})),true);
+ assert.equal(requiresProjectState(resolveWorkflowContract({version:1,intent:'build',scope:'contained',risk:'low',workKind:'substantive'})),true);
  assert.equal(requiresProjectState(resolveWorkflowContract({version:1,intent:'build',scope:'contained',risk:'low',workKind:'trivial'})),false);
  assert.equal(requiresProjectState(resolveWorkflowContract({version:1,intent:'review',scope:'broad',risk:'high'})),false);
  assert.throws(()=>resolveWorkflowContract({version:1,intent:'fix',scope:'coupled',risk:'low',workKind:'trivial'}));
@@ -110,4 +110,64 @@ test('fresh natural feature request selects a matching prior-run preview while g
 test('ignored overview cannot evade authored-source evidence freshness',t=>{
  const f=fixture(t);fs.mkdirSync(path.join(f.cwd,'private'));fs.writeFileSync(path.join(f.cwd,'private/state.md'),'# Existing ignored state\n');fs.writeFileSync(path.join(f.cwd,'.gitignore'),'private/\n');
  const r=f.run('init','--session','ignored','--cwd',f.cwd,'--workflow-contract',path.join(f.root,'contract.json'),'--state-path','private/state.md');assert.notEqual(r.status,0);assert.match(r.stderr,/tracked or nonignored/);assert.equal(fs.readFileSync(path.join(f.cwd,'private/state.md'),'utf8'),'# Existing ignored state\n');
+});
+
+test('checkpoint history shares one fingerprint across the selected records',t=>{
+ const f=fixture(t);
+ const {file,context}=saveContext({cwd:f.cwd,dryRun:true});
+ fs.mkdirSync(path.dirname(file),{recursive:true});
+ let hashes=0;
+ const list=()=>listContexts({cwd:f.cwd,limit:3,source:()=>{hashes++;return worktreeHash(f.cwd);}});
+ assert.deepEqual(list(),[]);
+ assert.equal(hashes,0);
+ for(let i=0;i<1000;i++){
+   const id='checkpoint-'+i;
+   fs.writeFileSync(path.join(path.dirname(file),id+'.json'),JSON.stringify({...context,contextId:id,savedAt:new Date(1700000000000+i).toISOString()}));
+ }
+ const rows=list();
+ assert.deepEqual(rows.map(r=>r.contextId),['checkpoint-999','checkpoint-998','checkpoint-997']);
+ assert.ok(rows.every(row=>row.sourceFresh));assert.equal(hashes,1);
+ fs.appendFileSync(path.join(f.cwd,'app.js'),'// edited');
+ assert.ok(list().every(row=>!row.sourceFresh));assert.equal(hashes,2);
+});
+test('stale failures and pending reviews never headline unconditional success',async()=>{
+ const {evidenceDimensions}=await import('../scripts/lib/continuity.mjs');
+ const row={name:'unit',status:'passed',exitCode:0,treeHash:'a',startedTreeHash:'a',argv:['node','private-fixture'],evidenceKind:'command-run',outputDigest:'1'.repeat(64)};
+ const result=evidenceDimensions({checks:[row,{...row,name:'integration',status:'failed',exitCode:1,treeHash:'old'}],reviewRequest:{status:'pending'}},'a');
+ assert.equal(result.verification,'partial');assert.equal(result.review,'pending');
+ assert.doesNotMatch(JSON.stringify(result),/private-fixture/);
+});
+
+test('legacy checkpoint discovery uses the same project boundary as explicit reads', t => {
+  const {cwd} = fixture(t);
+  const {file,context} = saveContext({cwd,dryRun:true});
+  fs.mkdirSync(path.dirname(file),{recursive:true});
+  const legacy = {...context, schemaVersion:1};
+  delete legacy.projectId;
+  delete legacy.worktreeId;
+  fs.writeFileSync(file, JSON.stringify(legacy));
+  fs.writeFileSync(path.join(path.dirname(file),'foreign.json'),
+    JSON.stringify({...legacy,contextId:'foreign',projectFingerprint:'foreign'}));
+  const [row, ...others] = listContexts({cwd});
+  assert.equal(row.contextId,readContext(file,{cwd}).contextId);
+  assert.equal(row.sameWorktree,true);
+  assert.deepEqual(others,[]);
+  assert.throws(()=>readContext(file,{cwd,allowLegacy:false}), /another project/);
+});
+
+test('checkpoints follow the run through handovers and exclude unrelated sessions and runs',async t=>{
+  const {resumeContinuity}=await import('../scripts/lib/continuity.mjs');
+  const f=fixture(t), file=f.init('first');
+  assert.equal(f.run('set-task','--session','first','--task','invoice','--status','blocked').status,0);
+  const ledger=f.read(file);
+  saveContext({cwd:f.cwd,ledger,contextId:'original',blockers:['Waiting on approval']});
+  for(const [fromSession,session] of [['first','second'],['second','third']]){
+    resumeContinuity({cwd:f.cwd,session,fromSession,runId:ledger.runId});
+    saveContext({cwd:f.cwd,ledger:{...ledger,sessionId:session,runId:'other'},contextId:'unrelated-'+session});
+    for(const lookup of [session,'preview']){
+      const state=readContinuity({cwd:f.cwd,session:lookup});
+      assert.deepEqual(state.checkpoints.map(row=>row.contextId),['original']);
+      assert.ok(state.checkpoints[0].blockers.includes('Waiting on approval'));
+    }
+  }
 });

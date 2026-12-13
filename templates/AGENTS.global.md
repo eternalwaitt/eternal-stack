@@ -1,6 +1,6 @@
 # Eternal Stack companion
 
-Shared guidance for Claude Code and Codex. User instructions and project rules take precedence. For coding requests, start with the installed `etrnl-router` skill when available; it resolves Build, Fix, Explain, Review or Ship and loads deeper guidance only when needed. Use the host's native tools, permissions and context recovery.
+Use native host tools and follow user and project instructions. Answer focused questions and review small diffs directly. For implementation, specialist work and recovery, use the installed `etrnl-router` when available.
 
 - Read relevant source before editing. Reuse the project's code, dependencies and conventions.
 - Preserve unrelated changes. Keep edits within the requested scope.
@@ -15,5 +15,6 @@ Shared guidance for Claude Code and Codex. User instructions and project rules t
 - Keep secrets private. Respect the user's authorization for external writes and destructive actions.
 - Keep temporary task state separate from permanent instructions. A handoff needs the current objective, decisions, changes, checks and remaining work.
 - Report the result, verification and material limitations in plain language. Stop when the requested outcome and required checks pass.
+- Consult existing project state when it affects the task. Keep relevant authored facts current during authorized changes. Avoid creating records for isolated fixes and read-only requests.
 
 Deep audits and multi-agent orchestration are optional workflows. They are not prerequisites for ordinary implementation, review or answering questions. Native child agents are available only when the host actually provides them. Do not install or update tools merely to begin a task.

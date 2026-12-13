@@ -1,6 +1,7 @@
 import { claudeReviewInvocation, claudeResumeInvocation, parseClaudeReview, parseClaudeTurn, claudeProvider } from './review-provider-claude.mjs';
 import { knowledgeReviewBinding } from './project-knowledge.mjs';
 import fs from 'node:fs';
+import { publicCheck } from './private-strings.mjs';
 import path from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -116,8 +117,8 @@ export function applicableVerificationEvidence(ledger, treeHash) {
     else if (check.startedTreeHash !== treeHash || check.treeHash !== treeHash) reason = 'latest command does not cover current unchanged source';
     else if (check.status === 'passed' && check.exitCode !== 0) reason = 'inconsistent captured pass status and exit code';
     if (reason) { limitations.push({ name: check.name, status: check.status, reason }); continue; }
-    const { name, argv, status, exitCode, signal, timedOut, outputDigest, stdoutDigest, stderrDigest, at } = check;
-    evidence.push({ name, argv, status, exitCode, signal, timedOut, outputDigest, stdoutDigest, stderrDigest, treeHash, at });
+    const { name, argv, argumentCount, commandDigest, status, exitCode, signal, timedOut, outputDigest, stdoutDigest, stderrDigest, at } = publicCheck(check);
+    evidence.push({ name, argv, argumentCount, commandDigest, status, exitCode, signal, timedOut, outputDigest, stdoutDigest, stderrDigest, treeHash, at });
   }
   const result = { evidence, limitations, unfinished: (ledger.workflowCheckReservations || []).length };
   if (Buffer.byteLength(JSON.stringify(result)) > 65536) return { omitted: true, reason: 'applicable verification metadata exceeds 64 KiB; inspect ledger directly', count: latest.length };

@@ -62,10 +62,37 @@ test("budget caps only tighten and admission stops once a finite allowance is sp
     allowed: false,
     reason: "verification-budget-exhausted",
     remaining: {
-      maxWorkers: 0, maxConcurrentWorkers: 0, maxReviews: 0, maxRetries: 1, maxVerificationAttempts: 0,
+      maxWorkers: 0, maxConcurrentWorkers: 0, maxReviews: 0, reviewerDispatches: 0, maxRetries: 1, maxVerificationAttempts: 0,
     },
   });
   assert.throws(() => resolve("build", "coupled", "high", { budgetCap: { maxReviews: 0 } }), /required independent review/);
   assert.throws(() => resolve("build", "broad", "low", { authorizedBudget: { maxWorkers: 2, maxConcurrentWorkers: 3 } }), /cannot exceed budget.maxWorkers/);
   assert.throws(() => admitBudgetAction(contract, { reviewWorkers: -1 }, "reviewer"), /usage.reviewWorkers/);
+});
+
+test("native fixes avoid state creation and review capacity matches actual admission", () => {
+  const direct = resolve("fix","contained","low");
+  assert.equal(direct.requirements.projectState,false);
+  const contract = resolve("fix","coupled","high");
+  const result = admitBudgetAction(contract,{reviews:contract.budget.maxReviews},"review");
+  assert.equal(result.allowed,false);
+  assert.equal(result.remaining.maxReviews,0);
+  assert.equal(result.remaining.reviewerDispatches,contract.budget.maxReviews);
+});
+
+test('both workflow CLIs agree on light work and reject malformed budget values',async()=>{
+  const {spawnSync}=await import('node:child_process');
+  const {fileURLToPath}=await import('node:url');
+  const run=(file,action,...extra)=>spawnSync(process.execPath,[fileURLToPath(new URL('../scripts/'+file,import.meta.url)),action,
+    '--intent','fix','--scope','contained','--risk','low','--work-kind=trivial',...extra],{encoding:'utf8'});
+  const standalone=run('workflow-contract.mjs','resolve');
+  const routed=run('companion.mjs','select','--brief');
+  assert.equal(standalone.status,0,standalone.stderr);
+  assert.equal(routed.status,0,routed.stderr);
+  assert.equal(JSON.parse(standalone.stdout).workKind,'trivial');
+  assert.deepEqual(JSON.parse(routed.stdout).contract,JSON.parse(standalone.stdout));
+  for(const value of ['false','null','0']){
+    assert.notEqual(run('workflow-contract.mjs','resolve','--budget-cap='+value).status,0);
+    assert.notEqual(run('companion.mjs','select','--budget-cap='+value).status,0);
+  }
 });

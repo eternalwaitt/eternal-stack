@@ -1,6 +1,6 @@
 # Eternal Stack baseline
 
-Shared guidance for Claude Code and Codex. User instructions and project rules take precedence. Use the host's native tools, permissions and context recovery.
+Use native host tools and follow user and project instructions. Answer focused questions and review small diffs directly. For implementation, specialist work and recovery, use the installed `etrnl-router` when available.
 
 - Read relevant source before editing. Reuse the project's code, dependencies and conventions.
 - Preserve unrelated changes. Keep edits within the requested scope.
@@ -21,5 +21,6 @@ Deep audits and orchestration are optional workflows. They are not prerequisites
 ## Codex adapter (optional legacy orchestration package)
 
 This is a complete replacement for the same-directory AGENTS.md, not an additive overlay. The core installer does not create it; the core Codex skill and capability library install independently.
+- Consult existing project state when it affects the task. Keep relevant authored facts current during authorized changes. Avoid creating records for isolated fixes and read-only requests.
 
 Use the installed `etrnl-router` skill for coding requests when available. Native child agents exist only when Codex provides them; Eternal Stack agent files are reference prompts, not registered agents. Use native tools and model defaults. Claude hooks and agent files are not proof of Codex enforcement. Keep project instructions within the host's configured instruction byte budget.

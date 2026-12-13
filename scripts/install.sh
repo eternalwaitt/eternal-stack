@@ -600,7 +600,7 @@ if [[ "$DRY_RUN" == "1" ]]; then
   printf 'Dry run: would install Eternal Stack files into %s\n' "$TARGET"
   printf 'Dry run: would install Codex skill/runtime files into %s\n' "$CODEX_TARGET"
   printf 'Dry run: would install %s/AGENTS.md from templates/AGENTS.global.md (ETRNL_INSTALL_STARTUP gated)\n' "$CODEX_TARGET"
-  printf 'Dry run: would install %s/AGENTS.override.md from templates/AGENTS.override.codex.md (ETRNL_INSTALL_STARTUP gated)\n' "$CODEX_TARGET"
+  printf 'Dry run: update existing nonempty %s/AGENTS.override.md only with ETRNL_INSTALL_STARTUP=1\n' "$CODEX_TARGET"
   printf 'Dry run: would sync rules/eternal-saas/{global,project} to %s/docs/templates/rules/eternal-saas/ with atomic swap\n' "$TARGET"
   printf 'Dry run: would remove any legacy %s/rules/eternal-saas/ left by an earlier install\n' "$TARGET"
   printf 'Dry run: would copy settings, stack profile, and Hindsight config templates\n'
@@ -972,10 +972,12 @@ if [[ "${ETRNL_INSTALL_STARTUP:-0}" == "1" || ! -f "$TARGET/CLAUDE.md" ]]; then
   cp -- "$ROOT/templates/CLAUDE.md" "$TARGET/CLAUDE.md"
 fi
 # Codex startup files — same ETRNL_INSTALL_STARTUP gating as Claude startup files
-if [[ "${ETRNL_INSTALL_STARTUP:-0}" == "1" || ! -f "$CODEX_TARGET/AGENTS.md" ]]; then
-  cp -- "$ROOT/templates/AGENTS.global.md" "$CODEX_TARGET/AGENTS.md"
-fi
-if [[ "${ETRNL_INSTALL_STARTUP:-0}" == "1" || ! -f "$CODEX_TARGET/AGENTS.override.md" ]]; then
+# Codex reads only the first effective startup file. Never create a shadow override.
+if [[ ! -s "$CODEX_TARGET/AGENTS.override.md" ]]; then
+  if [[ "${ETRNL_INSTALL_STARTUP:-0}" == "1" || ! -f "$CODEX_TARGET/AGENTS.md" ]]; then
+    cp -- "$ROOT/templates/AGENTS.global.md" "$CODEX_TARGET/AGENTS.md"
+  fi
+elif [[ "${ETRNL_INSTALL_STARTUP:-0}" == "1" ]]; then
   cp -- "$ROOT/templates/AGENTS.override.codex.md" "$CODEX_TARGET/AGENTS.override.md"
 fi
 # Sync rules/eternal-saas/{global,project} to ~/.claude/docs/templates/rules/eternal-saas/

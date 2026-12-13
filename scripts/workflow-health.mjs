@@ -350,7 +350,7 @@ function gateRepeatMetrics(checks) {
   if (stamped.length === 0) return null;
   const groups = new Map();
   for (const check of stamped) {
-    const key = `${commandFamily(check.command)}|${check.treeHash}`;
+    const key = `${check.commandDigest || commandFamily(check.command)}|${check.treeHash}`;
     groups.set(key, (groups.get(key) || 0) + 1);
   }
   let maxExecutions = 0;

@@ -12,7 +12,7 @@ The generated evidence block is a bounded view of the existing canonical ledger,
 
 ## Maintenance during authorized implementation
 
-Read the overview at startup, reconcile it against source and update affected status before final checks and review without repeated user reminders. Read-only explanations do not initialize state. The canonical [workflow contract](../scripts/lib/workflow-contract.mjs) requires maintenance for substantive repository writes, including direct work. Explicit `--work-kind trivial` is a light path only for clearly contained, low-risk work; read-only work also stays light. Do not use that option to exempt substantive implementation.
+Consult the relevant overview when the task needs project history. Reconcile facts against source and maintain affected entries during authorized implementation. Under the [workflow contract](../scripts/lib/workflow-contract.mjs), native direct work requires no new overview or ledger acknowledgement. An explicitly managed substantive run retains state maintenance and needs an owned task before acknowledgement. Read-only work never initializes state.
 
 Stable tasks can bind `--feature ID`, `--owner ID` and `--aliases '["natural phrase"]'` at `set-task`. These support natural task selection and attributed pending work without copying another feature inventory into host settings.
 
@@ -36,10 +36,10 @@ Ledger initialization accepts `--state-path <relative-project-markdown>` for an 
 Use bounded, read-only continuity lookup for natural requests:
 
 ```sh
-node <companion.mjs> context --session SESSION --request "Continue billing"
+node <companion.mjs> context --brief --session SESSION --request "Continue billing"
 ```
 
-It returns authored context, stable task selection, relevant scoped observations, historical checkpoints and separate evidence dimensions. Missing state remains absent. A new session may preview prior unresolved runs in the same project/worktree; multiple matches remain ambiguous. The preview preserves prior failures and budgets and does not adopt ownership or promote saved checks to current evidence. Explicitly select and transfer the prior run when continuing:
+Omit `--brief` for full records. The detailed response returns authored context, stable task selection, relevant scoped observations, historical checkpoints and separate evidence dimensions. Missing state remains absent. A new session may preview prior unresolved runs in the same project/worktree; multiple matches remain ambiguous. The preview preserves prior failures and budgets and does not adopt ownership or promote saved checks to current evidence. Explicitly select and transfer the prior run when continuing:
 
 ```sh
 node <companion.mjs> resume --session NEW_SESSION --from-session PRIOR_SESSION --run-id RUN

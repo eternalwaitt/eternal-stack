@@ -361,7 +361,7 @@ if ("modelTier" in packet) {
 if ("codexModel" in packet) {
   if (typeof packet.codexModel !== "string" || !CODEX_MODELS.has(packet.codexModel)) {
     const known = [...CODEX_MODELS].map((model) => `"${model}"`);
-    violations.push(`codexModel must be one of ${known.slice(0, -1).join(", ")}, or ${known.at(-1)}`);
+    violations.push(`codexModel must be one of ${known.join(", ")} (check ETRNL_CODEX_AVAILABLE_MODELS)`);
   } else if (
     packet.codexModel === SOL_ESCALATION_MODEL
     && !allowsSolEscalation(packet.modelTierJustification)
@@ -554,7 +554,7 @@ if (missing.length > 0 || violations.length > 0) {
   console.error("Include every required structured field so the worker can run without follow-up questions.");
   console.error("Template: node scripts/agent-task-packet-check.mjs --template write");
   console.error('modelTier intent values: fast (read-only/mechanical), standard (write implementation), top (tier-3 money/migration/security review). Override with modelTierJustification.');
-  console.error('Write packets must include codexModel so subagents never inherit the parent thread model.');
+  console.error('Set codexModel to inherit or a host-confirmed model.');
   process.exit(1);
 }
 

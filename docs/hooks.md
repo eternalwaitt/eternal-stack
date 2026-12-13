@@ -106,7 +106,7 @@ Every hook entrypoint under `hooks/` is listed below. Matchers and timeouts come
 | `cc-compact-suggest.sh` | `PreToolUse` | `Task\|Read\|Grep\|Glob\|WebFetch\|WebSearch` | Yes | Yes | No | Advise a checkpoint-and-compact when the context window passes a scaled threshold |
 | `cc-question-preference.sh` | `PreToolUse` | `AskUserQuestion\|mcp__.*ask_user.*\|mcp__.*ask_question.*\|mcp__.*[Aa]sk[Uu]ser[Qq]uestion.*\|mcp__.*user_question.*` | Yes | Yes | Yes | Auto-decide low-stakes questions from a preference map; one-way doors always reach the user |
 | `cc-rate-limiter.sh` | `PostToolUse` | — | Yes | Yes | No | Advisory warnings for rapid tool use and repeated failures |
-| `cc-posttooluse-sycophancy.sh` | `PostToolUse` | — | No | Yes | Yes | Block agreement-without-evidence in assistant text after tools |
+| `cc-posttooluse-sycophancy.sh` | `PostToolUse` | — | No | Yes | Yes | Advise on agreement-without-evidence in assistant text after tools |
 | `cc-posttooluse-quality.sh` | `PostToolUse` | — | No | Yes | Yes | Block complexity/test-quality regressions on edited files |
 | `cc-posttoolusefailure-diagnose.sh` | `PostToolUseFailure` | — | No | Yes | Yes | Record failures; block repeated identical failures |
 | `cc-posttoolbatch-observer.sh` | `PostToolBatch` | — | Yes | Yes | No | Record reads, edits, verification runs, skills, bug-memory notes |
@@ -217,7 +217,7 @@ Feeds the stop verifier and pretool repeat checks. Continues with degraded track
 
 ### `cc-posttooluse-sycophancy.sh`
 
-Inspects the current assistant message after a successful tool call. Blocks when `cc_evidence_discipline_violation` matches (for example opening with "You're right" before verifying). May spawn `cc-hindsight-lesson.py` in the background on violation.
+Inspects the current assistant message after a successful tool call. Agreement wording receives an advisory. Other evidence violations retain their checks. May spawn `cc-hindsight-lesson.py` in the background on violation.
 
 Dedupes identical violation fingerprints within a session.
 

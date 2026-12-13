@@ -4,6 +4,8 @@ argument-hint: <account-id>
 allowed-tools: Bash
 ---
 
+This integration requires an opted-in project. Check `test "${ETRNL_EMAIL_TRIAGE:-0}" = 1` before using the runtime. If disabled, report that the integration is inactive and stop. This setting does not authorize account changes.
+
 Account argument from the slash command: `$ARGUMENTS`
 
 Treat the argument as the account id. If it is empty, ask the repository owner for the account id and stop.

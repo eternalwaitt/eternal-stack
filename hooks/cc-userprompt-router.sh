@@ -445,7 +445,7 @@ if [[ "$prompt_lower" =~ auto[[:space:]-]?plan|autoplan|run[[:space:]]+all[[:spa
   record_skill "etrnl-dev-autoplan"
   notes+=("Use etrnl-dev-autoplan: run the automated plan review gauntlet and write decisions back to the plan artifact.")
 fi
-if [[ "$prompt_lower" =~ /email-triage|email[[:space:]-]+triage ]]; then
+if [[ "${ETRNL_EMAIL_TRIAGE:-0}" == 1 && "$prompt_lower" =~ /email-triage|email[[:space:]-]+triage ]]; then
   record_skill "email-triage"
   email_triage_account=""
   if [[ "$prompt_lower" =~ /email-triage[[:space:]]+([a-z0-9_-]+) ]]; then
@@ -463,7 +463,7 @@ if [[ "$prompt_lower" =~ disk[[:space:]-]+cleanup|clean[[:space:]]+up[[:space:]]
   record_skill "etrnl-ops-disk-cleanup"
   notes+=("Use etrnl-ops-disk-cleanup: inspect disk usage first, write a dry-run deletion manifest with exact paths and byte counts, then use trash only for approved cache/build/log paths. Do not use rm -r/rm -rf for cleanup.")
 fi
-if [[ "$prompt_lower" =~ email[[:space:]-]+reply[[:space:]-]+quality|brazilian[[:space:]]+portuguese[[:space:]]+email|bad[[:space:]]+portuguese[[:space:]]+.*repl|em[[:space:]-]+dash.*email|humanize[[:space:]]+email[[:space:]]+reply|draft[[:space:]-]+checker|ai[[:space:]-]+tell.*email|vivaz[[:space:]]+email[[:space:]]+reply ]]; then
+if [[ "${ETRNL_EMAIL_TRIAGE:-0}" == 1 && "$prompt_lower" =~ email[[:space:]-]+reply[[:space:]-]+quality|brazilian[[:space:]]+portuguese[[:space:]]+email|bad[[:space:]]+portuguese[[:space:]]+.*repl|em[[:space:]-]+dash.*email|humanize[[:space:]]+email[[:space:]]+reply|draft[[:space:]-]+checker|ai[[:space:]-]+tell.*email|vivaz[[:space:]]+email[[:space:]]+reply ]]; then
   record_skill "etrnl-comm-email-reply-quality"
   notes+=("Use etrnl-comm-email-reply-quality: run vivaz-email drafts check, rewrite failed drafts with natural Brazilian Portuguese and humanizer cleanup, then rerun the checker before approval.")
 fi

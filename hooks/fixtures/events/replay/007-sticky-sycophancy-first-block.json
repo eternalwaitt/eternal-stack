@@ -1,6 +1,6 @@
 {
   "hook": "cc-posttooluse-sycophancy.sh",
-  "expected": { "kind": "block", "contains": "Evidence-before-agreement" },
+  "expected": { "kind": "allow", "contains": "Evidence-before-agreement" },
   "payload": {
     "session_id": "replay-syc",
     "hook_event_name": "PostToolUse",

@@ -16,7 +16,7 @@
       "expectedOutput": "patched scripts with tests",
       "verificationCommand": "./tests/test-workflow-tools.sh",
       "modelTier": "standard",
-      "codexModel": "gpt-5.6-terra",
+      "codexModel": "inherit",
       "codexReasoningEffort": "medium",
       "timeoutSec": 600,
       "retryPolicy": {
