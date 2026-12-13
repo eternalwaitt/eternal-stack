@@ -982,7 +982,7 @@ else:
       exit 0
       ;;
     missing-independent-review)
-      cc_json_block "The active workflow contract requires one independent review after implementation. Use execution-ledger.mjs request-review --checkpoint <path> --session <session>, then companion.mjs review-and-resume --host <host> --ledger <path> from the outer host. If unavailable, preserve the checkpoint and report the blocker."
+      cc_json_block "The active workflow contract requires one independent review after implementation. Use node \"$SCRIPT_DIR/../scripts/companion.mjs\" run scripts/execution-ledger.mjs -- request-review --host claude --checkpoint <path> --session <session>, then node \"$SCRIPT_DIR/../scripts/companion.mjs\" review-and-resume --host claude --ledger <path> from the outer host. If unavailable, preserve the checkpoint and report the blocker."
       exit 0
       ;;
     missing-plan-phases)

@@ -137,3 +137,37 @@ test('stale failures and pending reviews never headline unconditional success',a
  assert.equal(result.verification,'partial');assert.equal(result.review,'pending');
  assert.doesNotMatch(JSON.stringify(result),/private-fixture/);
 });
+
+test('legacy checkpoint discovery uses the same project boundary as explicit reads', t => {
+  const {cwd} = fixture(t);
+  const {file,context} = saveContext({cwd,dryRun:true});
+  fs.mkdirSync(path.dirname(file),{recursive:true});
+  const legacy = {...context, schemaVersion:1};
+  delete legacy.projectId;
+  delete legacy.worktreeId;
+  fs.writeFileSync(file, JSON.stringify(legacy));
+  fs.writeFileSync(path.join(path.dirname(file),'foreign.json'),
+    JSON.stringify({...legacy,contextId:'foreign',projectFingerprint:'foreign'}));
+  const [row, ...others] = listContexts({cwd});
+  assert.equal(row.contextId,readContext(file,{cwd}).contextId);
+  assert.equal(row.sameWorktree,true);
+  assert.deepEqual(others,[]);
+  assert.throws(()=>readContext(file,{cwd,allowLegacy:false}), /another project/);
+});
+
+test('checkpoints follow the run through handovers and exclude unrelated sessions and runs',async t=>{
+  const {resumeContinuity}=await import('../scripts/lib/continuity.mjs');
+  const f=fixture(t), file=f.init('first');
+  assert.equal(f.run('set-task','--session','first','--task','invoice','--status','blocked').status,0);
+  const ledger=f.read(file);
+  saveContext({cwd:f.cwd,ledger,contextId:'original',blockers:['Waiting on approval']});
+  for(const [fromSession,session] of [['first','second'],['second','third']]){
+    resumeContinuity({cwd:f.cwd,session,fromSession,runId:ledger.runId});
+    saveContext({cwd:f.cwd,ledger:{...ledger,sessionId:session,runId:'other'},contextId:'unrelated-'+session});
+    for(const lookup of [session,'preview']){
+      const state=readContinuity({cwd:f.cwd,session:lookup});
+      assert.deepEqual(state.checkpoints.map(row=>row.contextId),['original']);
+      assert.ok(state.checkpoints[0].blockers.includes('Waiting on approval'));
+    }
+  }
+});

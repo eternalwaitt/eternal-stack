@@ -1487,8 +1487,12 @@ async function runCheck() {
       return ledger;
     }
     let usage = ledger.workflowBudgetUsage ?? { workers: 0, concurrentWorkers: 0, reviews: 0, retries: 0, verificationAttempts: 0 };
-    const previous = ledger.checks?.findLast(row => row.evidenceKind === "command-run" && (row.name === name || row.commandDigest === commandDigest));
-    const retrying = pending > 0 || (previous && previous.status !== "passed"
+    // A different command can share a name, or the same command can be
+    // renamed. Neither should erase the other identity's latest failure.
+    const byName = ledger.checks?.findLast(row => row.evidenceKind === "command-run" && row.name === name);
+    const byCommand = ledger.checks?.findLast(row => row.evidenceKind === "command-run" && row.commandDigest === commandDigest);
+    const retrying = pending > 0 || [byName, byCommand].some(previous =>
+      previous && previous.status !== "passed"
       && (!startedTreeHash || !previous.treeHash || previous.treeHash === startedTreeHash));
     if (retrying) {
       const retry = admitBudgetAction(ledger.workflowContract, usage, "retry");

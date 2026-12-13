@@ -125,7 +125,7 @@ export function readContinuity({ cwd = process.cwd(), session = '', request = ''
   } else candidates = candidates.filter(task => !['verified','skipped'].includes(task.status));
   let fingerprint;
   const source = () => fingerprint ??= worktreeHash(cwd);
-  const checkpoints = listContexts({cwd,session:ledger?.sessionId || '',featureId,limit:3,identity,source,warnings});
+  const checkpoints = listContexts({cwd,runId:ledger?.runId || '',session:ledger?.sessionId || '',featureId,limit:3,identity,source,warnings});
   return { schemaVersion: 1, project: identity, ledgerFound: Boolean(active.ledger), recoveryNeeded: !active.ledger && recovery.length > 0,
     recoveryCandidates: recovery.map(({file,ledger})=>({ledgerPath:file,runId:ledger.runId,sessionId:ledger.sessionId,unresolvedWork:(ledger.tasks || []).filter(task=>!['verified','skipped'].includes(task.status)),budget:ledger.workflowContract?.budget || null,budgetUsage:ledger.workflowBudgetUsage || {}})),
     selectedRecovery: !active.ledger && recovery.length === 1 ? {ledgerPath:file,runId:ledger.runId,sessionId:ledger.sessionId,requiresExplicitResume:true} : null, ledgerPath: file || null,
@@ -156,7 +156,7 @@ export function continuityPreview(state) {
       stale:evidence.staleChecks.length, failures:evidence.historicalFailures.length,
       latestFailures:evidence.historicalFailures.slice(-3).map(row=>text(row.name))},
     checkpoints:state.checkpoints.map(row=>({contextId:row.contextId,sourceFresh:row.sourceFresh,
-      sameWorktree:row.sameWorktree,stale:row.stale,blockers:sample(row.blockers),remaining:sample(row.remainingWork)})),
+      sameWorktree:row.sameWorktree,stale:row.stale,decisions:sample(row.decisions),blockers:sample(row.blockers),remaining:sample(row.remainingWork)})),
     overview:state.authoredContext.split('\n')[0], observations:state.knowledge.text,
     warnings:[...state.warnings,...state.knowledge.warnings], instruction:state.instruction,
     details:'Run context without --brief for full records. Preview counts include omitted rows.'

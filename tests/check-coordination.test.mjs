@@ -195,3 +195,17 @@ test('a reused owner PID cannot hold a slot or authorize killing an unrelated gr
   slot.release();
   assert.deepEqual(signals,[]);
 });
+
+test('a green result cannot mask a failed command or logical check when their names cross', async t => {
+  const f = fixture(t, {maxRetries:0});
+  const failing = 'process.exit(7)', passing = 'process.exit(0)';
+  assert.equal((await f.start('unit', failing).done).status,1);
+  assert.equal((await f.start('smoke', passing).done).status,0);
+  for (const [name,code] of [['smoke',failing],['unit',passing]]) {
+    const result = await f.start(name,code).done;
+    assert.equal(result.status,1);
+    assert.match(result.stderr,/retry-budget-exhausted/);
+  }
+  assert.equal(f.ledger().checks.length,2);
+  assert.equal(f.ledger().workflowBudgetUsage.verificationAttempts,2);
+});

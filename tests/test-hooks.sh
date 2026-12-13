@@ -558,31 +558,44 @@ assert_json_expr "router arms plan execution on implement the plan" "$(jq -c . "
 # explicit structured contract owns its requirements and does not inherit the
 # legacy plan-phase requirement. This exercises prompt routing through the
 # actual stop hook, not only the ledger CLI.
-contract_stop_session="fixture-contract-plan-stop"
-contract_stop_repo="$TMPROOT/contract-plan-stop-repo"
-mkdir -p "$contract_stop_repo"
-printf 'fixture\n' >"$contract_stop_repo/README.md"
-git -C "$contract_stop_repo" init -q
-git -C "$contract_stop_repo" -c user.name='ETRNL Test' -c user.email='test@example.invalid' add -A
-git -C "$contract_stop_repo" -c user.name='ETRNL Test' -c user.email='test@example.invalid' commit -qm fixture
-contract_stop_contract="$TMPROOT/contract-plan-stop.json"
-node "$ROOT/scripts/workflow-contract.mjs" resolve --intent build --scope coupled --risk low >"$contract_stop_contract"
-contract_stop_prompt="$(jq -cn --arg session "$contract_stop_session" --arg cwd "$contract_stop_repo" '{session_id:$session,cwd:$cwd,prompt:"implement the plan"}')"
-run_hook cc-userprompt-router.sh "$contract_stop_prompt" >/dev/null || true
-contract_stop_state="$TMPROOT/claude-guard-$contract_stop_session.json"
-assert_json_expr "plan execution prompt arms structured contract stop fixture" "$(jq -c . "$contract_stop_state")" '.planExecutionRequested == true'
-node "$ROOT/scripts/execution-ledger.mjs" init --cwd "$contract_stop_repo" --session "$contract_stop_session" --workflow-contract "$contract_stop_contract"
-node "$ROOT/scripts/execution-ledger.mjs" set-task --session "$contract_stop_session" --task T1 --status verified --title 'Coupled change'
-contract_state_missing_input="$(jq -cn --arg session "$contract_stop_session" --arg cwd "$contract_stop_repo" '{session_id:$session,cwd:$cwd,last_assistant_message:"Done.",stop_hook_active:false}')"
-out="$(run_hook cc-stop-verifier.sh "$contract_state_missing_input")"
-assert_json_expr "contract stop blocks missing project state upkeep" "$out" '.decision == "block" and (.reason | contains("project state"))'
-node "$ROOT/scripts/execution-ledger.mjs" record-state --session "$contract_stop_session" --outcome 'Coupled fixture change implemented' --pending 'No remaining fixture work' --learning none
-node "$ROOT/scripts/execution-ledger.mjs" run-check --session "$contract_stop_session" --name smoke -- node -e 'process.exit(0)'
-jq '.skillCalls=[{value:"etrnl-dev-execute",at:(now|todate)}]' "$contract_stop_state" >"$contract_stop_state.tmp"
-mv "$contract_stop_state.tmp" "$contract_stop_state"
-contract_stop_input="$(jq -cn --arg session "$contract_stop_session" --arg cwd "$contract_stop_repo" '{session_id:$session,cwd:$cwd,last_assistant_message:"Done.",stop_hook_active:false}')"
-out="$(run_hook cc-stop-verifier.sh "$contract_stop_input")"
-if [[ -z "$out" ]]; then ok "contract overrides legacy phase fallback for plan execution prompt"; else not_ok "contract plan prompt stop should not require legacy phases: $out"; fi
+reply_prompt='{"session_id":"fixture-email-quality","prompt":"Please humanize email reply for our customer."}'
+out="$(ETRNL_EMAIL_TRIAGE=0 run_hook cc-userprompt-router.sh "$reply_prompt")"
+assert_not_contains "ordinary replies avoid organization-specific routing" "$out" "vivaz-email"
+out="$(ETRNL_EMAIL_TRIAGE=1 run_hook cc-userprompt-router.sh "$reply_prompt")"
+assert_contains "opted-in reply quality routing" "$out" "vivaz-email drafts check"
+
+for risk in low high; do
+  contract_stop_session="fixture-contract-$risk-stop"
+  contract_stop_repo="$TMPROOT/contract-$risk-stop-repo"
+  mkdir -p "$contract_stop_repo"
+  printf 'fixture\n' >"$contract_stop_repo/README.md"
+  git -C "$contract_stop_repo" init -q
+  git -C "$contract_stop_repo" -c user.name='ETRNL Test' -c user.email='test@example.invalid' add -A
+  git -C "$contract_stop_repo" -c user.name='ETRNL Test' -c user.email='test@example.invalid' commit -qm fixture
+  contract_stop_contract="$TMPROOT/contract-$risk-stop.json"
+  node "$ROOT/scripts/workflow-contract.mjs" resolve --intent build --scope coupled --risk "$risk" >"$contract_stop_contract"
+  contract_stop_prompt="$(jq -cn --arg session "$contract_stop_session" --arg cwd "$contract_stop_repo" '{session_id:$session,cwd:$cwd,prompt:"implement the plan"}')"
+  run_hook cc-userprompt-router.sh "$contract_stop_prompt" >/dev/null || true
+  contract_stop_state="$TMPROOT/claude-guard-$contract_stop_session.json"
+  assert_json_expr "plan execution prompt arms structured contract stop fixture" "$(jq -c . "$contract_stop_state")" '.planExecutionRequested == true'
+  node "$ROOT/scripts/execution-ledger.mjs" init --cwd "$contract_stop_repo" --session "$contract_stop_session" --workflow-contract "$contract_stop_contract"
+  node "$ROOT/scripts/execution-ledger.mjs" set-task --session "$contract_stop_session" --task T1 --status verified --title 'Coupled change'
+  contract_state_missing_input="$(jq -cn --arg session "$contract_stop_session" --arg cwd "$contract_stop_repo" '{session_id:$session,cwd:$cwd,last_assistant_message:"Done.",stop_hook_active:false}')"
+  out="$(run_hook cc-stop-verifier.sh "$contract_state_missing_input")"
+  assert_json_expr "contract stop blocks missing project state upkeep" "$out" '.decision == "block" and (.reason | contains("project state"))'
+  node "$ROOT/scripts/execution-ledger.mjs" record-state --session "$contract_stop_session" --outcome 'Coupled fixture change implemented' --pending 'No remaining fixture work' --learning none
+  node "$ROOT/scripts/execution-ledger.mjs" run-check --session "$contract_stop_session" --name smoke -- node -e 'process.exit(0)'
+  jq '.skillCalls=[{value:"etrnl-dev-execute",at:(now|todate)}]' "$contract_stop_state" >"$contract_stop_state.tmp"
+  mv "$contract_stop_state.tmp" "$contract_stop_state"
+  contract_stop_input="$(jq -cn --arg session "$contract_stop_session" --arg cwd "$contract_stop_repo" '{session_id:$session,cwd:$cwd,last_assistant_message:"Done.",stop_hook_active:false}')"
+  out="$(run_hook cc-stop-verifier.sh "$contract_stop_input")"
+  if [[ "$risk" == high ]]; then
+    assert_contains "review registration uses Claude identity" "$out" "request-review --host claude"
+    assert_contains "review continuation uses Claude identity" "$out" "review-and-resume --host claude"
+  else
+    if [[ -z "$out" ]]; then ok "contract overrides legacy phase fallback for plan execution prompt"; else not_ok "contract plan prompt stop should not require legacy phases: $out"; fi
+  fi
+done
 
 plan_exec_run_tests_prompt="$(jq -cn '{session_id:"fixture-plan-exec-arm",prompt:"review this and run the tests"}')"
 run_hook cc-userprompt-router.sh "$plan_exec_run_tests_prompt" >/dev/null || true

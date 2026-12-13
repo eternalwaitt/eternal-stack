@@ -35,11 +35,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - Inherit Codex models by default. Confirm explicit models through the host inventory. Optional installs no longer create shadow overrides.
 - Make ordinary CLI style and organization-specific mail workflows opt-in. Agreement wording and repeat checks are advisory. Keep authorization, destructive-action and verification protections.
 - Run the hook suite once through full Doctor and isolate its workflow diagnostics. See [configuration](docs/configuration.md) for migration switches.
-
 - Better Auth guidance now resolves the application's installed version before applying APIs, prefers provider-native cookie sessions for browser apps, and reserves custom JWT/refresh-token architecture for real bearer/inter-service requirements. The maintainer vendor refresh preserves this hardened repo-owned bundle.
 
 ### Fixed
 
+- Recover legacy checkpoints and keep checkpoints with their run across session transfers. Preserve failed checks when names overlap and register Claude reviews with the correct host.
 - Removed ten dangling Better Auth reference links by replacing the incomplete vendored package with a smaller maintained reference set; future vendor refreshes no longer depend on the missing local source tree.
 - Normalized script paths before install-drift comparison so Windows does not report source-only maintainer scripts as stale installed files.
 

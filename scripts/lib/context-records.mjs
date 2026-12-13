@@ -22,13 +22,17 @@ function loadRecord(file) {
   if (value.failures) value.failures = value.failures.map(publicCheck);
   return value;
 }
-function describe(value, identity, currentSource, allowLegacy = false, staleHours = 24) {
-  if (value.projectId ? value.projectId !== identity.projectId : !allowLegacy || value.projectFingerprint !== stableHash(identity.root)) throw new Error('context belongs to another project');
+function belongsToProject(value, identity, allowLegacy) {
+  if (value.projectId) return value.projectId === identity.projectId;
+  return allowLegacy && value.schemaVersion === 1 && value.projectFingerprint === stableHash(identity.root);
+}
+function describe(value, identity, currentSource, allowLegacy, staleHours = 24) {
+  if (!belongsToProject(value, identity, allowLegacy)) throw new Error('context belongs to another project');
   return { ...value, sourceFresh: Boolean(value.sourceHash && currentSource && value.sourceHash === currentSource),
     sameWorktree: value.worktreeId ? value.worktreeId === identity.worktreeId : value.projectFingerprint === stableHash(identity.root),
     stale: Date.now() - Date.parse(value.savedAt) > staleHours * 3600000, evidenceNotice: 'Saved decisions and evidence are historical; resume does not mark checks, review or tasks current.' };
 }
-export function listContexts({ cwd = process.cwd(), session = '', featureId = '', limit = 10, identity, source = () => worktreeHash(cwd), warnings } = {}) {
+export function listContexts({ cwd = process.cwd(), session = '', runId = '', featureId = '', limit = 10, identity, source = () => worktreeHash(cwd), warnings } = {}) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error('context limit must be 1..100');
   if (!fs.existsSync(contextDir())) return [];
   const files = fs.readdirSync(contextDir()).filter(file => file.endsWith('.json'));
@@ -44,7 +48,11 @@ export function listContexts({ cwd = process.cwd(), session = '', featureId = ''
       warnings.add('unreadable-checkpoint');
       continue;
     }
-    if (value.projectId !== identity.projectId || (session && value.sessionId !== session)
+    // Ownership can transfer across sessions. Historical records without a
+    // run ID can only be associated by their original session.
+    const mismatch = runId && value.runId ? value.runId !== runId
+      : session ? value.sessionId !== session : Boolean(runId);
+    if (!belongsToProject(value, identity, true) || mismatch
       || (featureId && !value.featureIds?.includes(featureId))) continue;
     rows.push({ ...value, file });
     rows.sort((a,b) => b.savedAt.localeCompare(a.savedAt));
@@ -52,7 +60,7 @@ export function listContexts({ cwd = process.cwd(), session = '', featureId = ''
   }
   if (!rows.length) return [];
   const current = source();
-  return rows.map(row => describe(row, identity, current));
+  return rows.map(row => describe(row, identity, current, true));
 }
 export function saveContext({ cwd = process.cwd(), ledger = null, contextId = `context-${Date.now()}-${randomUUID().slice(0, 8)}`, title = 'ETRNL context', decisions = [], blockers = [], remainingWork = [], verification = [], savedAt = new Date().toISOString(), dryRun = false } = {}) {
   if (!validIdentity(contextId)) throw new Error('invalid context ID');
